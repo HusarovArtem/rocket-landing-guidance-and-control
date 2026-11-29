@@ -54,6 +54,22 @@ class VehicleParams:
         # humans think in) to radians (which the math/trig function need)
         self.max_tilt_angle = math.radians(20.0) # about 0.349 rad
 
+        # ------ Aerodynamics (step 49 - OFF unless drag=True is passed) -------
+        # Air density at sea level. A real flight would have rho shrink
+        # with altitude - lept constant here for simplicity, same spirit
+        # as "flat local frame, constant gravity" (docs/assumptions.md)
+        self.rho = 1.225 # kg/m^3
+
+        # Drag coefficient - how much the shape resists moving through
+        # air. A sphere is about 0.47, a flat disk is about 1.1 - 0.8 is
+        # a reasonable middle value for a cylinder-shaped rocket body.
+        self.drag_coefficient = 0.8 # unitless
+
+        # Cross-section area the air pushes against, in m^2. Toy rocket
+        # (see class docstring, not a real one) - matches a cylinder about
+        # 3m across: pi * 1.5^2 = 7.07 m^2
+        self.reference_area = 7.07
+
         if config_path is not None:
             self._load_from_yaml(config_path)
 
@@ -86,5 +102,10 @@ class VehicleParams:
             self.g = data["g"]
         if "max_tilt_angle_deg" in data:
             self.max_tilt_angle = math.radians(data["max_tilt_angle_deg"])
-
+        if "rho" in data["rho"]:
+            self.rho = data["rho"]
+        if "drag_coefficient" in data["drag_coefficient"]:
+            self.drag_coefficient = data["drag_coefficient"]
+        if "reference_area" in data["reference_area"]:
+            self.rho = data["reference_area"]
 

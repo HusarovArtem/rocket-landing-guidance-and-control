@@ -1,6 +1,5 @@
 from casadi import casadi
 
-from CODE_TO_BE_REWRITTEN import x_next_sym, hover_thrust, control0, numpy_result0
 from rocket_landing.controllers.mpc import casadi_rk4_step
 from rocket_landing.integrators import rk4_step
 from rocket_landing.params import VehicleParams

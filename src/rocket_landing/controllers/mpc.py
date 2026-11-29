@@ -315,11 +315,11 @@ def solve_open_loop_trajectory(params, weights, target, x0, N, dt,
         pos_err_N = X[0:3, N] - target.position
         slack_r = opti.variable()
         opti.subject_to(slack_r >= 0)
-        opti.subject_to(ca.sumsqr(pos_err_N) <= eps_r**2) # True 3d distance, not a per-axis box
+        opti.subject_to(ca.sumsqr(pos_err_N) <= eps_r**2 + slack_r) # True 3d distance, not a per-axis box
     if eps_v is not None:
         slack_v = opti.variable()
         opti.subject_to(slack_v >= 0)
-        opti.subject_to(ca.sumsqr(X[3:6, N]) <= eps_v**2)
+        opti.subject_to(ca.sumsqr(X[3:6, N]) <= eps_v**2 + slack_v)
 
     initial_mass = x0[6]
 
@@ -358,7 +358,7 @@ def solve_open_loop_trajectory(params, weights, target, x0, N, dt,
 
 
 def simulate_mpc(state0, params, weights, target, N, dt,
-                 max_steps=1000, warm_start= True, wind=None, real_params=None,  shrink_horizon_to=None, eps_r=None, eps_v=None):
+                 max_steps=1000, warm_start= True, wind=None, real_params=None,  shrink_horizon_to=None, eps_r=None, eps_v=None, drag=False):
     """
     The receding-horizon MPC loop (step 36): at EVERY real time step,
     solve a FRESH NLP from the rocket's current REAL state, apply ONLY
@@ -452,7 +452,9 @@ def simulate_mpc(state0, params, weights, target, N, dt,
         solve_failed.append(failed)
         iter_counts.append(iters)
 
-        next_state = rk4_step(current_state, control, real_params, dt, wind)
+        # New (step 49): drag only ever touches the REAL rocket, never
+        # the NLP's own planning model above - same idea as wind
+        next_state = rk4_step(current_state, control, real_params, dt, wind, drag)
         times.append(times[-1] + dt)
         states.append(next_state)
         controls.append(control)

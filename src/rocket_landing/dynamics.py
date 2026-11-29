@@ -1,5 +1,3 @@
-from idlelib.debugobj_r import remote_object_tree_item
-
 import numpy as np
 
 def free_fall_dynamics(state, params):
@@ -63,7 +61,7 @@ def thrust_direction(alpha, beta):
 
     return np.array([x, y, z])
 
-def dynamics(state, control, params, wind=None):
+def dynamics(state, control, params, wind=None, drag=False):
     """
     The REAL equations of motion: gravity + engine thrust + fuel burn.
     No air resistance yet (see docs/assumptions.md - that's delibaretely
@@ -88,8 +86,6 @@ def dynamics(state, control, params, wind=None):
     # same rate" fact: gravity is an ACCELERATION, not a force here).
     gravity_acceleration = np.array([0.0, 0.0, 0.0 - params.g])
 
-
-
     # Thrust is a FORCE (in Newtons): magnitude `thrust` times the unit
     # direction vector from thrust_direction(). To turn a force into an
     # acceleration we divide by the CURRENT mass (Newton's second law,
@@ -106,9 +102,36 @@ def dynamics(state, control, params, wind=None):
     if wind is not None:
         acceleration = acceleration + wind.acceleration()
 
+    if drag:
+        acceleration = acceleration + drag_acceleration(velocity, mass, params)
+
     # Mass flow equation (see params.py comment on isp): the bigger the
     # thrust, the faster fuel is burned. mass_rate is NEGATIVE bcs mass
     # is decreasing (we are losing propellant, not gaining it).
     mass_rate = -thrust / (params.isp * params.g0)
 
     return np.concatenate([velocity, acceleration, [mass_rate]])
+
+def drag_acceleration(velocity, mass, params):
+    """
+    Air resistance (step 49). Formula from the thesis plan
+    (thesis/plan_original.md, section 2.2):
+
+        F_D = -0.5 * rho * C_D * A * |v| * V
+
+    In plain words: drag always points BACKWARD, exactly opposite to
+    whichever way the rocker is currently moving (the minus sign and
+    the "* v" at the end five it that direction - not just "* |v|",
+    which would have no direction at all). It grows with the SQUARE
+    of speed, so it matter most in the first seconds of a fast fall,
+    and becomes tiny once the rocket has slowed down near the pad.
+
+    Returns an ACCELERATION (force / mass), ready to add straight into
+    the other acceleration terms in dynamics() - not a force
+    """
+    speed = np.linalg.norm(velocity)
+    drag_force = (
+        -0.5 * params.rho * params.drag_coefficient * params.reference_area
+        * speed * velocity
+    )
+    return drag_force / mass
