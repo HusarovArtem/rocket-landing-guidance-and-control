@@ -11,7 +11,7 @@
 > po angielsku do ręcznego przepisania do właściwego pliku projektu. Po przepisaniu
 > i odpaleniu, zgłaszasz wynik, a ja odhaczam krok i podaję następny.
 
-**AKTUALNY KROK: 49**
+**AKTUALNY KROK: 50 (opcjonalny stretch goal — do decyzji: kontynuować, czy przejść do Fazy F)**
 
 ## Faza A — Setup i porządki
 
@@ -533,10 +533,85 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       1741,1 s, maksimum 1921,1 s (próba 8). Pełne dane i wykres
       rozrzutu (`experiment_e_scatter.png`) w
       `thesis/docx/rozdzial_08_09_10_dodatki_szkielet.md` §8.5.
-- [ ] 49. (Jeśli czas pozwoli) opór aerodynamiczny. **← następny krok
-      (opcjonalny — do decyzji: kontynuować stretch goals 49/50, czy
-      przejść do Fazy F)**
-- [ ] 50. (Jeśli czas pozwoli) rozszerzenie o orientację/kąt nachylenia korpusu.
+
+      **Uzupełnienie (2026-11-30) — artefakt wyczerpania paliwa
+      POTWIERDZONY jako rzeczywiste, odporne ograniczenie, nie błąd
+      transkrypcji:** po pierwszym udokumentowaniu powyżej, podjęto
+      DWIE kolejne próby naprawy tych samych 9 prób (1,2,3,4,9,15,16,17,19):
+
+      1. *Poprawka slack (miękkie rozluźnienie twardego ograniczenia
+         końcowego w `solve_open_loop_trajectory()`):* znaleziono i
+         naprawiono prawdziwy błąd transkrypcji — zmienne `slack_r`/
+         `slack_v` istniały i były karane w koszcie, ale NIE były
+         faktycznie dodane do nierówności ograniczenia (`ca.sumsqr(...)
+         <= eps**2` zamiast `... <= eps**2 + slack`), więc "rozluźnienie"
+         nie miało żadnego efektu. Po poprawce: te same 9 prób, `fails`
+         spadło z 9-10 do stabilnych 8, ale ogólny wynik (3/20 sukces,
+         te same 9 prób w artefakcie) się NIE zmienił.
+      2. *Izolacja procesów (krok 48b — `ProcessPoolExecutor`, każda z
+         20 prób w swoim świeżym procesie systemowym, zamiast jednej
+         po drugiej w jednym długo działającym procesie Python):*
+         zmotywowane obserwacją, że próba 4 odtworzona w pełnej izolacji
+         (świeży proces, te same dane wejściowe) rozwiązywała się
+         bezbłędnie — co wskazywałoby na degradację numeryczną solvera
+         po wielu ciężkich rozwiązaniach pod rząd, nie na prawdziwą
+         niewykonalność. Po wdrożeniu (i naprawieniu przy tym braku
+         `if __name__ == "__main__":` w `check_step48.py`, wymaganego
+         na macOS przy starcie procesów metodą "spawn"): wynik
+         PONOWNIE identyczny — te same 9 prób, te samo `fails=8`,
+         ten sam sukces 3/20 (15%). Hipoteza "degradacji procesu"
+         ODRZUCONA; wcześniejszy "czysty" wynik próby 4 w izolacji był
+         najpewniej artefaktem niedokładnego odtworzenia wejściowych
+         liczb (odczytanych z zepsutego/skróconego wydruku), nie
+         dowodem na zależność od procesu.
+
+      **Wniosek (zastępuje wcześniejszy, bardziej niepewny wniosek
+      powyżej):** artefakt wyczerpania paliwa jest POWTARZALNYM,
+      strukturalnym ograniczeniem rozwiązania z kroku 47, nie błędem w
+      kodzie ani fluktuacją numeryczną — dwie niezależne, różne
+      poprawki (rozluźnienie ograniczenia końcowego, izolacja procesów)
+      nie zmieniły wyniku. Mechanizm pozostaje taki, jak opisano wyżej:
+      pod koniec ściąganego horyzontu, przy `isp_frac<1,0`, dokładny
+      solver wielokrotnie nie znajduje rozwiązania, włącza się
+      sterowanie zastępcze "zawisu", rakieta zawisa tuż nad lądowiskiem
+      i wyczerpuje paliwo. Traktowane dalej jako udokumentowane
+      ograniczenie odporności (do rozdziału 9.4/10.3 — możliwe
+      rozszerzenie: margines bezpieczeństwa paliwa lub miększe przejście
+      przy niewykonalności ograniczenia końcowego), nie jako otwarty
+      problem do dalszego "łatania".
+- [x] 49. (Jeśli czas pozwoli) opór aerodynamiczny. Nowa funkcja
+      `experiment_f_drag()` (`experiments/experiment_f.py`) — opór
+      powietrza (`environment.py`, proporcjonalny do kwadratu prędkości,
+      stały — bez zależności od wysokości, znane uproszczenie, p.
+      `docs/assumptions.md`) podłączony WYŁĄCZNIE do rzeczywistej fizyki
+      (`rk4_step`), NIGDY do wewnętrznego modelu MPC (`casadi_rk4_step`/
+      `solve_open_loop_trajectory`) — ten sam wzorzec rozdzielenia
+      modelu od rzeczywistości co wiatr (krok 43) i niezgodność silnika
+      (krok 45). Scenariusz: konfiguracja z kroku 47
+      (`N=240, dt=0,1, shrink_horizon_to=10, eps_r=2,0, eps_v=0,15`),
+      wagi niezmienione, scenariusz nominalny.
+
+      **Wynik: MPC z oporem powietrza WCIĄŻ spełnia próg §7.1** — błąd
+      pozycji ≈0,91 m (vs 0,77 m bez oporu, próg ≤2 m) ✓, prędkość
+      przyziemienia ≈0,82 m/s (vs 0,95 m/s bez oporu — LEPIEJ, próg
+      ≤1 m/s) ✓. Mechanizm: opór powietrza zawsze przeciwdziała
+      prędkości, więc dodaje rzeczywistej rakiecie dodatkowe,
+      niezaplanowane przez model MPC hamowanie pionowe — stąd nieco
+      LEPSZA (niższa) prędkość przyziemienia niż bez oporu; kosztem
+      nieco gorszej celności poziomej (opór przeciwdziała też korekcie
+      bocznej), ale wciąż daleko w granicach progu.
+
+      **Wniosek — kontrast z krokiem 48:** rozwiązanie strukturalne z
+      kroku 47 jest odporne na NIEZAMODELOWANY opór aerodynamiczny
+      (w przeciwieństwie do niezgodności `isp`, krok 48, która ten
+      sam mechanizm "twardego ograniczenia końcowego" łamie). Różnica:
+      opór pomaga hamować (bezpieczniejsze lądowanie), podczas gdy
+      nadszacowany `isp` przyspiesza wyczerpanie paliwa (niebezpieczne
+      zawisanie) — oba są "niezgodnością modelu", ale o przeciwnych
+      skutkach dla tego konkretnego trybu porażki.
+- [ ] 50. (Jeśli czas pozwoli) rozszerzenie o orientację/kąt nachylenia
+      korpusu. **← następny krok (opcjonalny — do decyzji: kontynuować
+      stretch goal 50, czy przejść do Fazy F)**
 
 *Punkt kontrolny Fazy E: pełna, powtarzalna matryca eksperymentów w
 `experiments/`.*

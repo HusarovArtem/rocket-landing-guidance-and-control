@@ -50,8 +50,15 @@ parametryzacji, warto to sprawdzić testem).
 
 ## Co jest JAWNIE WYŁĄCZONE / UPROSZCZONE w pierwszej wersji
 
-- **Brak oporu aerodynamicznego** — `F_D = 0`. Zostanie dodany później jako
-  rozszerzenie (opcjonalne), jeśli zostanie czas.
+- **Brak oporu aerodynamicznego w modelu wewnętrznym MPC** — `F_D = 0`
+  tam zawsze. **Aktualizacja (krok 49):** opór aerodynamiczny (opcjonalne
+  rozszerzenie wspomniane poniżej) został dodany, ale WYŁĄCZNIE do
+  rzeczywistej fizyki symulatora (nigdy do modelu MPC) — celowo, by
+  zbadać odporność regulatora na tę niezgodność modelu (p. rozdział
+  8.6 w `thesis/docx/rozdzial_08_09_10_dodatki_szkielet.md`). Sam ten
+  opór jest też uproszczony: proporcjonalny do kwadratu prędkości, ale
+  BEZ zależności od wysokości/gęstości atmosfery — gęstość powietrza
+  nie zmniejsza się z wysokością w tym modelu.
 - **Brak dynamiki orientacji (6-DoF)** — korpus rakiety jest umownie "ustawiony",
   nie obraca się; kierunek ciągu jest sterowany bezpośrednio jako wektor jednostkowy,
   bez modelowania silników sterujących, momentów bezwładności czy kwaternionów.
