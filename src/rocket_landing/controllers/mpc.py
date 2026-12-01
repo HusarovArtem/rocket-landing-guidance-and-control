@@ -3,7 +3,7 @@ import numpy as np
 import logging
 import yaml
 
-from rocket_landing.actuators import clamp_control
+from rocket_landing.actuators import clamp_control, clamp_state_angles
 from rocket_landing.integrators import rk4_step
 
 logger = logging.getLogger(__name__)
@@ -20,10 +20,12 @@ def casadi_dynamics(state, control, params):
     vy = state[4]
     vz = state[5]
     mass = state[6]
+    alpha = state[7]
+    beta = state[8]
 
     thrust = control[0]
-    alpha = control[1]
-    beta = control[2]
+    alpha_rate = control[1]
+    beta_rate = control[2]
 
     # --- gravity: identical idea to dynamics.py - straight down, doesn't
     # depend on mass or control at all.
@@ -54,7 +56,7 @@ def casadi_dynamics(state, control, params):
 
     # ca.vertcat is CasADi's version of np.concatenate: it stacks scalar
     # expressions into ONE column vector, in the order given here
-    return ca.vertcat(vx, vy,vz, ax, ay, az, mass_rate)
+    return ca.vertcat(vx, vy,vz, ax, ay, az, mass_rate, alpha_rate, beta_rate)
 
 def casadi_rk4_step(state, control, params, dt):
     """
@@ -213,7 +215,7 @@ def build_mpc_nlp(params, N, dt):
 
     # State trajectory: one state column (length 7) per horizon point -
     # N+1 pints total, k=0 ("now") through k=N (end of horizon).
-    X = opti.variable(7, N + 1)
+    X = opti.variable(9, N + 1)
 
     # Control trajectory: one state column (length 3) per horizon
     # STEP N columns total , k = 0 through k=N-1. There is no control
@@ -239,18 +241,22 @@ def add_state_and_actuator_constraints(opti, X, U, params):
     clipping an already chosen control AFTER the fact.
     """
     thrust = U[0, :]
-    alpha = U[1, :]
-    beta = U[2, :]
+    alpha_rate = U[1, :]
+    beta_rate = U[2, :]
 
     opti.subject_to(opti.bounded(params.min_thrust, thrust, params.max_thrust))
-    opti.subject_to(opti.bounded(-params.max_tilt_angle, alpha, params.max_tilt_angle))
-    opti.subject_to(opti.bounded(-params.max_tilt_angle, beta, params.max_tilt_angle))
+    opti.subject_to(opti.bounded(-params.max_tilt_rate, alpha_rate, params.max_tilt_rate))
+    opti.subject_to(opti.bounded(-params.max_tilt_rate, beta_rate, params.max_tilt_rate))
 
     height = X[2, :]
     mass = X[6, :]
+    alpha = X[7, :]
+    beta = X[8, :]
 
     opti.subject_to(height >= 0)
     opti.subject_to(mass >= params.dry_mass)
+    opti.subject_to(opti.bounded(-params.max_tilt_angle, alpha, params.max_tilt_angle))
+    opti.subject_to(opti.bounded(-params.max_tilt_angle, beta, params.max_tilt_angle))
 
 
 def solve_open_loop_trajectory(params, weights, target, x0, N, dt,
@@ -436,16 +442,22 @@ def simulate_mpc(state0, params, weights, target, N, dt,
             x, y, z = current_state[0:3]
             vx, vy, vz = current_state[3:6]
             mass = current_state[6]
+            alpha = current_state[7]
+            beta = current_state[8]
 
             hover_thrust = mass * real_params.g
             thrust = hover_thrust + 1500.0 * (0.0 - vz)
             desired_fx = 500.0 * (0.0  - x)
             desired_fy = 500.0 * (0.0 - y)
             safe_thrust = max(thrust, real_params.min_thrust)
-            alpha = desired_fx / safe_thrust
-            beta = desired_fy / safe_thrust
+            desired_alpha = desired_fx / safe_thrust
+            desired_beta = desired_fy / safe_thrust
 
-            control = clamp_control(np.array([thrust, alpha, beta]), real_params)
+            tilt_rate_gain=5.0
+            alpha_rate = tilt_rate_gain * (desired_alpha - alpha)
+            beta_rate = tilt_rate_gain * (desired_beta - beta)
+
+            control = clamp_control(np.array([thrust, alpha_rate, beta_rate]), real_params)
         else:
             control = clamp_control(U_opt[:, 0], real_params)
 
@@ -455,6 +467,7 @@ def simulate_mpc(state0, params, weights, target, N, dt,
         # New (step 49): drag only ever touches the REAL rocket, never
         # the NLP's own planning model above - same idea as wind
         next_state = rk4_step(current_state, control, real_params, dt, wind, drag)
+        next_state=clamp_state_angles(next_state, real_params)
         times.append(times[-1] + dt)
         states.append(next_state)
         controls.append(control)

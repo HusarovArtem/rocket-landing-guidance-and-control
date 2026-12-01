@@ -11,7 +11,7 @@
 > po angielsku do ręcznego przepisania do właściwego pliku projektu. Po przepisaniu
 > i odpaleniu, zgłaszasz wynik, a ja odhaczam krok i podaję następny.
 
-**AKTUALNY KROK: 50 (opcjonalny stretch goal — do decyzji: kontynuować, czy przejść do Fazy F)**
+**AKTUALNY KROK: 51 (oba stretch goals Fazy E — 49 i 50 — zrobione; start Fazy F, pisanie pracy)**
 
 ## Faza A — Setup i porządki
 
@@ -609,7 +609,7 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       nadszacowany `isp` przyspiesza wyczerpanie paliwa (niebezpieczne
       zawisanie) — oba są "niezgodnością modelu", ale o przeciwnych
       skutkach dla tego konkretnego trybu porażki.
-- [ ] 50. (Jeśli czas pozwoli) rozszerzenie o orientację/kąt nachylenia
+- [x] 50. (Jeśli czas pozwoli) rozszerzenie o orientację/kąt nachylenia
       korpusu — zakres: NIE pełne 6-DoF (brak kwaternionów, momentu
       bezwładności, momentów obrotowych — jak wyraźnie wykluczono w
       `thesis/plan_original.md`), tylko ograniczona PRĘDKOŚĆ KĄTOWA
@@ -654,13 +654,57 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       1772,47 kg) — Test 3. Niewielkie, fizycznie sensowne pogorszenie
       (opóźnienie siłownika w korekcie bocznej), nie błąd.
 
-      **Część 2 (model MPC w CasADi) — ⏳ następna.** `controllers/mpc.py`
-      (`casadi_dynamics`, `build_mpc_nlp`, `add_state_and_actuator_
-      constraints`, blok sterowania zastępczego w `simulate_mpc`) musi
-      dostać TĘ SAMĄ zmianę stanu/sterowania. Do tego momentu kod MPC
-      (`run_mpc`, `simulate_mpc`, wszystkie `check_step4x.py`) nie jest
-      uruchamiany — działałby bez błędu, ale fizycznie bezsensownie
-      (mylił własne wyjścia kąta z prędkością).
+      **Część 2 (model MPC w CasADi) ✅ ZWERYFIKOWANA W GŁÓWNYM KODZIE
+      PROJEKTU** (`check_step50_part2.py`). `controllers/mpc.py` dostał
+      tę samą zmianę stanu/sterowania: `casadi_dynamics()` czyta teraz
+      `alpha`/`beta` ze STANU (nie ze sterowania) i zwraca 9 liczb
+      (ogon `[alpha_rate, beta_rate]` zamiast dawnego `[mass_rate]` na
+      końcu — `mass_rate` zostaje w środku, nowe dwie pozycje są
+      dodane); `build_mpc_nlp()`: `X = opti.variable(9, N+1)`;
+      `add_state_and_actuator_constraints()`: granice sterowania
+      (`U[1,:]`/`U[2,:]`) zmienione z `±max_tilt_angle` na
+      `±max_tilt_rate`, oraz NOWE ograniczenie na sam stan
+      (`X[7,:]`/`X[8,:]` do `±max_tilt_angle`) — odpowiednik
+      `clamp_state_angles()`, ale jako właściwe ograniczenie NLP (stan w
+      MPC jest zmienną decyzyjną na całym horyzoncie, nie czymś
+      całkowanym krok po kroku, więc nie ma osobnego wywołania "clamp" —
+      to ograniczenie JEST mechanicznym ogranicznikiem dla całego planu);
+      blok sterowania zastępczego (fallback) w `simulate_mpc()`
+      przebudowany na tę samą kaskadę co PID (żądany kąt → komenda
+      prędkości, `tilt_rate_gain=5,0`); dodano też brakujące wywołanie
+      `clamp_state_angles()` po każdym realnym kroku `rk4_step()` w
+      `simulate_mpc()` (ten sam mechaniczny ogranicznik co w PID z
+      Części 1, którego Część 1 nie mogła jeszcze dodać do pętli MPC).
+
+      Po drodze TRZECI błąd transkrypcji, ten sam wzorzec
+      (`max_tilt_angle` ↔ `max_tilt_rate`): w `add_state_and_actuator_
+      constraints()` granice `alpha_rate`/`beta_rate` omyłkowo użyły
+      `±max_tilt_angle` zamiast `±max_tilt_rate` — wykryte przez test,
+      który próbował zmaksymalizować `alpha_rate` i dostał dokładnie
+      `0,349066` (to jest `max_tilt_angle`) zamiast oczekiwanego `0,5`
+      (`max_tilt_rate`); potwierdzone niezależnie przez pełny test
+      zamknięto-pętlowy, gdzie zastosowana `alpha_rate` była zamrożona
+      na `-0,34907` przy każdym z 5 kroków.
+
+      **Wynik testów (`check_step50_part2.py`):** `casadi_dynamics()`
+      zgadza się z prawdziwą `dynamics()` dokładnie (różnica = 0,0) —
+      Test 1; granica prędkości `alpha_rate` poprawnie piętrzy się na
+      `max_tilt_rate=0,5` — Test 2; NOWA granica na sam kąt poprawnie
+      piętrzy się na `max_tilt_angle≈0,349066` NAWET gdy horyzont (50
+      kroków × 0,1s przy prędkości 0,5 rad/s = do 2,5 rad bez tego
+      ograniczenia) pozwoliłby pójść znacznie dalej — Test 3, dowód że
+      to faktycznie ograniczenie na stan działa, nie przypadek; pełne
+      zamknięto-pętlowe uruchomienie `simulate_mpc()` na 5 kroków: kąt
+      realnie się zmienia (nie zamrożony na 0), zostaje w granicach,
+      zero błędów solvera — Test 4.
+
+      **Krok 50 w całości ZROBIONY.** Oba stretch goals (49 — opór
+      aerodynamiczny, 50 — ograniczona prędkość kątowa siłownika) są
+      teraz zweryfikowane w głównym kodzie. Stare skrypty eksperymentów
+      (`experiment_b/c/e/f.py`, legacy `check_step3x/4x.py`) NIE zostały
+      zretrofitowane do nowego 9-elementowego stanu — ten sam precedens
+      co krok 47: są poprawnymi, historycznymi baseline'ami "przed
+      zmianą", nie bugiem.
 
 *Punkt kontrolny Fazy E: pełna, powtarzalna matryca eksperymentów w
 `experiments/`.*

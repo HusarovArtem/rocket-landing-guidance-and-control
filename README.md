@@ -7,8 +7,8 @@
 *A 3D returning-first-stage simulator, a PID baseline, and an MPC controller — built from scratch, one tested step at a time.*
 
 ![status](https://img.shields.io/badge/status-in%20progress-yellow)
-![phase](https://img.shields.io/badge/phase-D%20%7C%20MPC%20transition-blue)
-![progress](https://img.shields.io/badge/progress-49%2F57%20steps-orange)
+![phase](https://img.shields.io/badge/phase-F%20%7C%20thesis%20writing-blue)
+![progress](https://img.shields.io/badge/progress-50%2F57%20steps-orange)
 ![python](https://img.shields.io/badge/python-3.14-3776AB)
 ![solver](https://img.shields.io/badge/NLP-CasADi%20%2B%20IPOPT-informational)
 
@@ -36,15 +36,15 @@ It's deliberately **not** a 6-DoF, aerodynamically exact rocket simulator — se
 
 ## 📊 Progress
 
-**49 / 57 steps done — Phase D (MPC transition) complete, Phase E core experiments + first stretch goal complete (one stretch goal left).**
+**50 / 57 steps done — Phases A-E fully complete (including both Phase E stretch goals), starting Phase F (thesis writing).**
 
 ```
 Phase A  Setup & housekeeping        ████████████████████ 8/8   ✅
 Phase B  Physics & simulator         ████████████████████ 14/14 ✅
 Phase C  Baseline PID controller     ████████████████████ 7/7   ✅
 Phase D  Transition to MPC (CasADi)  ████████████████████ 10/10 ✅
-Phase E  Experiments & robustness    ██████████████████░░ 10/11 🔧 current
-Phase F  Thesis writing & finish     ░░░░░░░░░░░░░░░░░░░░ 0/7
+Phase E  Experiments & robustness    ████████████████████ 11/11 ✅
+Phase F  Thesis writing & finish     ░░░░░░░░░░░░░░░░░░░░ 0/7   🔧 current
 ```
 
 > Checkboxes below are the live source of truth for *what's actually been verified*, not just written — every item was manually run and checked before being ticked. Full step-by-step log with verification details: [`PROGRESS.md`](PROGRESS.md) (Polish, canonical) / [`PROGRESS.en.md`](PROGRESS.en.md) (English snapshot).
@@ -113,7 +113,7 @@ Phase F  Thesis writing & finish     ░░░░░░░░░░░░░░�
 </details>
 
 <details open>
-<summary><b>🔧 Phase E — Experiments and robustness</b> (7/11, current phase)</summary>
+<summary><b>✅ Phase E — Experiments and robustness</b> (11/11, both stretch goals complete)</summary>
 
 - [x] Standardized scenarios & metrics for PID and MPC (`experiments/runners.py`: `nominal_scenario()`, `run_pid()`/`run_mpc()` returning the same `landing_summary` format for both): verified to exactly reproduce the already-confirmed PID (steps 27-29) and MPC (step 39) results
 - [x] Migrate parameters to `configs/*.yaml` (`VehicleParams`/`MpcWeights` gained an optional `config_path` arg + `_load_from_yaml()`, defaulting to unchanged behavior): verified 14/14 fields identical between hardcoded defaults and `configs/vehicle_nominal.yaml`/`configs/mpc_weights_default.yaml`
@@ -125,7 +125,7 @@ Phase F  Thesis writing & finish     ░░░░░░░░░░░░░░�
 - [x] Experiment B — initial-condition success/failure map (`experiments/experiment_b.py`, `check_step46.py`), 4×4 grid (r0 ∈ {10,75,150,200}m × vz0 ∈ {-30,-45,-60,-80}m/s, 16 points × 2 controllers = 32 full closed-loop runs, ~123 min total): **PID meets the §7.1 soft-landing bar in 0/16 points (never)** — touchdown speed always far over 1 m/s regardless of starting condition. **MPC meets it in 7/16 (44%)**, but success is concentrated close to the pad — all 4 speeds succeed at r0=10m, only the slowest succeeds by r0=150m, and **none** succeed at r0=200m. Answers the open question from step 47: the fixed config (N=240, eps_v=0.15) tuned on one nominal scenario does **not** generalize uniformly — it degrades with lateral distance, especially combined with fall speed. Also corrected an earlier methodological error: a one-shot *open-loop* feasibility probe at the hardest corner (r0=200, vz0=-80) had suggested the config generalizes (feasible in 11.6s) — the real *closed-loop* run at that same point fails worst of all (71m error, 14.7 m/s touchdown), showing open-loop feasibility checks don't predict closed-loop performance. One genuine solver infeasibility occurred across the whole grid (r0=150, vz0=-80, step 40 — fallback applied, no crash). Full table: [`rozdzial_08_09_10_dodatki_szkielet.md`](thesis/docx/rozdzial_08_09_10_dodatki_szkielet.md) §8.2
 - [x] Experiment E — Monte Carlo campaign (`experiments/experiment_e.py`, `check_step48.py`), 20 random trials (seed=48, random start point + direction + fall speed + ±10% random engine thrust/Isp error, ~6.2 hours total): **PID meets the §7.1 bar in 0/20 (0%), MPC in 3/20 (15%)**. The headline finding: of MPC's 17 failures, **45% (9/20) are not crashes at all — they're a "ran out of fuel just short of the ground" artifact** (near-zero touchdown speed but `landed=False`), and every single one of those 9 trials — and in fact all 12 trials with `isp_frac < 1.0` — has the engine *less fuel-efficient* than MPC's internal model assumes. Since Isp directly sets fuel burn rate, an overestimated Isp means the real rocket burns fuel faster than planned, so it runs dry right before satisfying the step-47 hard terminal constraint and falls back to hovering until fuel hits zero. Genuine crashes (4/20) need high fall speed *and* a weak engine; near-misses (4/20) are mostly far-from-pad cases, consistent with step 46. Conclusion: the step-47 structural fix is solid under a matched model (0 artifacts in step 46's 16 no-mismatch trials) but specifically fragile to Isp underestimation, not thrust error or distance. **Follow-up:** two independent fix attempts were tried and both left the same 9 trials unchanged — (1) a real transcription bug in the terminal-constraint slack relaxation was found and fixed, (2) all 20 trials were re-run fully process-isolated (`ProcessPoolExecutor`, ruling out solver-state degradation from many sequential IPOPT solves). Neither changed the outcome, confirming this is a genuine, repeatable robustness limitation of the step-47 fix, not a bug. Full breakdown: [`rozdzial_08_09_10_dodatki_szkielet.md`](thesis/docx/rozdzial_08_09_10_dodatki_szkielet.md) §8.5
 - [x] *(stretch)* Aerodynamic drag (`experiments/experiment_f.py`, quadratic drag wired into the REAL simulator only, never MPC's internal model — same pattern as wind/model-mismatch): MPC still meets the §7.1 bar with drag on — position error ≈0.91m (vs 0.77m without, limit ≤2m), touchdown speed ≈0.82 m/s (vs 0.95 m/s without — *better*, limit ≤1 m/s). Drag always opposes velocity, so it gives the real rocket extra, unplanned vertical braking the MPC model doesn't expect — a mild net positive, unlike step 48's Isp-mismatch fragility.
-- [ ] *(stretch)* Orientation / body-tilt extension ← **next step (optional — decide: continue this stretch goal or move to Phase F)**
+- [x] *(stretch)* Orientation / body-tilt extension — rate-limited thrust-vector-control (TVC) actuator, **not** full 6-DoF (no quaternions/moment of inertia/torques, per `thesis/plan_original.md`'s explicit exclusion). Breaking change: state grows 7→9 (`alpha`/`beta` move into the state vector), control becomes `[thrust, alpha_rate, beta_rate]` (rates, not angles). **Part 1 (physics + PID)** (`check_step50.py`): new `max_tilt_rate` param, `clamp_control()`/new `clamp_state_angles()` split (rate vs. mechanical-angle limit), PID redesigned as a position→angle→rate cascade. Nominal landing with the new rate-limited actuator: 31.81m / 10.94 m/s (vs. 30.58m / 10.83 m/s baseline) — small, physically-sensible degradation from finite gimbal slew speed, not a bug. **Part 2 (MPC's CasADi model)** (`check_step50_part2.py`): `casadi_dynamics()` reads `alpha`/`beta` from state instead of control, `build_mpc_nlp()`'s state dimension grows to 9, `add_state_and_actuator_constraints()` gets both the updated rate bound on `U` and a brand-new hard bound on the state angles `X[7,:]`/`X[8,:]` (the NLP's own mechanical-stop constraint, since MPC's "state" is a decision variable, not something integrated step by step), and `simulate_mpc()`'s fallback control + real-state clamping updated to match. Verified: CasADi dynamics match the real simulator exactly (diff = 0.0), the rate and angle bounds both pin correctly (including a 50-step-horizon test proving the new angle constraint — not just the rate limit — is what's binding), and a full closed-loop run lands with the tilt angle moving and staying in bounds. Caught a third instance of the same `max_tilt_angle`↔`max_tilt_rate` transcription mix-up along the way.
 
 </details>
 
@@ -180,11 +180,11 @@ Design principle (from the original brief): **dynamics never depends on the cont
 
 ## 🎯 Scope & simplifications
 
-**Included:** 3D translational dynamics, variable mass (fuel burn via Isp), bounded thrust, bounded thrust-tilt angle, gravity, aerodynamic drag (step 49 — constant/height-independent, see simplification below).
+**Included:** 3D translational dynamics, variable mass (fuel burn via Isp), bounded thrust, bounded thrust-tilt angle with a rate-limited TVC/gimbal actuator (step 50 — tilt angle is state, not an instantaneous control), gravity, aerodynamic drag (step 49 — constant/height-independent, see simplification below).
 
 **Explicitly excluded (by design, not yet):**
 - Drag is height-independent (no air-density falloff with altitude) — a deliberate simplification, not yet modeled
-- No 6-DoF body-orientation dynamics — thrust direction is steered directly as a unit vector, no attitude control (stretch goal, step 50)
+- No full 6-DoF body-orientation dynamics — the thrust-tilt angle has a bounded slew rate (step 50) but there's still no quaternions/moment of inertia/torques/attitude control of the body itself, just a unit-vector thrust direction with a realistic actuator lag
 - No propellant slosh, body flexibility, or engine turbomachinery
 - No real planet physics (no Earth rotation/Coriolis, no real atmosphere) — flat local frame, constant gravity
 - Vehicle parameters are a plausible **educational "toy" rocket**, not a real one (e.g. not Falcon 9 data)
