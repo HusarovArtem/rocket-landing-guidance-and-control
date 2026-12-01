@@ -78,8 +78,10 @@ def dynamics(state, control, params, wind=None, drag=False):
     """
     velocity = state[3:6]
     mass = state[6]
+    alpha = state[7]
+    beta = state[8]
 
-    thrust, alpha, beta = control
+    thrust, alpha_rate, beta_rate = control
 
     # Gravity pulls straight sown, same as in the free_fall_dynamics - this
     # does NOT depend on mass (that's the classic "all objects fall at the
@@ -110,7 +112,7 @@ def dynamics(state, control, params, wind=None, drag=False):
     # is decreasing (we are losing propellant, not gaining it).
     mass_rate = -thrust / (params.isp * params.g0)
 
-    return np.concatenate([velocity, acceleration, [mass_rate]])
+    return np.concatenate([velocity, acceleration, [mass_rate], [alpha_rate, beta_rate]])
 
 def drag_acceleration(velocity, mass, params):
     """

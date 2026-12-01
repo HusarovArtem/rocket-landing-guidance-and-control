@@ -610,8 +610,57 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       zawisanie) — oba są "niezgodnością modelu", ale o przeciwnych
       skutkach dla tego konkretnego trybu porażki.
 - [ ] 50. (Jeśli czas pozwoli) rozszerzenie o orientację/kąt nachylenia
-      korpusu. **← następny krok (opcjonalny — do decyzji: kontynuować
-      stretch goal 50, czy przejść do Fazy F)**
+      korpusu — zakres: NIE pełne 6-DoF (brak kwaternionów, momentu
+      bezwładności, momentów obrotowych — jak wyraźnie wykluczono w
+      `thesis/plan_original.md`), tylko ograniczona PRĘDKOŚĆ KĄTOWA
+      wychylenia wektora ciągu (realistyczny model siłownika TVC/gimbal:
+      kąt nie może się zmienić natychmiast, tylko z ograniczoną
+      prędkością).
+
+      **Część 1 (warstwa fizyki + PID) ✅ ZWERYFIKOWANA W GŁÓWNYM KODZIE
+      PROJEKTU** (`check_step50.py`). Zmiana łamiąca (jak krok 47) —
+      wektor stanu rośnie z 7 do 9 liczb (`[x,y,z,vx,vy,vz,m,alpha,beta]`
+      — kąt wychylenia staje się CZĘŚCIĄ STANU, nie czymś ustawianym od
+      nowa co krok), wektor sterowania zachowuje 3 liczby, ale teraz to
+      `[thrust, alpha_rate, beta_rate]` — PRĘDKOŚCI kątowe (rad/s), nie
+      same kąty. Nowy parametr `max_tilt_rate=0,5 rad/s` (`params.py`).
+      `clamp_control()` ogranicza teraz prędkość (było: kąt); nowa
+      `clamp_state_angles()` ogranicza sam kąt do ±`max_tilt_angle`
+      (fizyczny ogranicznik mechaniczny siłownika) — to jest limit na
+      STAN, nie na sterowanie, stąd osobna funkcja. PID przebudowany na
+      KASKADĘ: zewnętrzna pętla (błąd pozycji → żądany kąt, jak dawniej)
+      + nowa wewnętrzna pętla (błąd kąta → komenda prędkości, proste
+      wzmocnienie proporcjonalne `tilt_rate_gain=5,0`).
+
+      Po drodze DWA błędy transkrypcji, ten sam wzorzec (pomylona nazwa
+      zmiennej `max_tilt_angle` ↔ `max_tilt_rate`): (1) w `params.py`
+      nowa linia omyłkowo PRZYPISAŁA do `max_tilt_angle` (nadpisując
+      0,349 rad na 0,5), zamiast stworzyć nowe `max_tilt_rate`; (2) w
+      `actuators.py`, `clamp_control()` ograniczało `alpha_rate`/
+      `beta_rate` do `±max_tilt_angle` zamiast `±max_tilt_rate` — przez
+      przypadkową zgodność liczbową (both ograniczenia dawały podobny
+      rząd wielkości) pierwszy test wyglądał na poprawny, dopóki nie
+      sprawdzono tempa narastania kąta, nie tylko wartości końcowej.
+
+      **Wynik testów (`check_step50.py`):** zawis z zerową prędkością
+      kątową — `alpha=beta=0,0` dokładnie, brak dryfu (Test 1); rampa z
+      maksymalną prędkością — `alpha` po 0,3s = 0,15 rad (dokładnie
+      `max_tilt_rate·0,3s`), nasyca się na `max_tilt_angle=0,349066 rad`
+      ok. 0,7s później i tam zostaje (Test 2) — mechaniczny ogranicznik
+      działa poprawnie. Pełne nominalne lądowanie PID z nowym,
+      ograniczonym prędkościowo siłownikiem: błąd pozycji 31,81 m
+      (baseline przed krokiem 50: 30,58 m), prędkość przyziemienia
+      10,94 m/s (baseline: 10,83 m/s), paliwo 1772,46 kg (baseline:
+      1772,47 kg) — Test 3. Niewielkie, fizycznie sensowne pogorszenie
+      (opóźnienie siłownika w korekcie bocznej), nie błąd.
+
+      **Część 2 (model MPC w CasADi) — ⏳ następna.** `controllers/mpc.py`
+      (`casadi_dynamics`, `build_mpc_nlp`, `add_state_and_actuator_
+      constraints`, blok sterowania zastępczego w `simulate_mpc`) musi
+      dostać TĘ SAMĄ zmianę stanu/sterowania. Do tego momentu kod MPC
+      (`run_mpc`, `simulate_mpc`, wszystkie `check_step4x.py`) nie jest
+      uruchamiany — działałby bez błędu, ale fizycznie bezsensownie
+      (mylił własne wyjścia kąta z prędkością).
 
 *Punkt kontrolny Fazy E: pełna, powtarzalna matryca eksperymentów w
 `experiments/`.*

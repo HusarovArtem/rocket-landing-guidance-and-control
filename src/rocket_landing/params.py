@@ -70,6 +70,20 @@ class VehicleParams:
         # 3m across: pi * 1.5^2 = 7.07 m^2
         self.reference_area = 7.07
 
+        # Thrust vector steering RATE limit (step 50)
+        # How fast the gimbal/TVC mechaniasm can physically swing the thrust
+        # angle, in RADIANS PER SECOND. Steps 30-49 modeled the lilt angle as
+        # something a controller could set to any value INSTANTLY every
+        # control step - this adds a finite swing speed instead, a more
+        # realistic actuator model (but still NOT full 6-DoF attitude
+        # dynamics - no torques, no moment of inertia, see thesis/
+        # plan_original.md's explicit exclusion of that).
+        # 0.5 rad/s (~29 deg/s) lets the gimbal swing from straight up to
+        # the full max-tilt_angle (~20deg/0.349rad) in well under a second -
+        # fast enough to till be useful for landing, slow enough to be a
+        # REAL limit compared to the old "instant" model.
+        self.max_tilt_rate = 0.5 # rad/s
+
         if config_path is not None:
             self._load_from_yaml(config_path)
 

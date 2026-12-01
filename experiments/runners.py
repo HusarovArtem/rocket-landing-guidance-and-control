@@ -22,7 +22,7 @@ def nominal_scenario():
     same way in later experiment steps (42+).
     """
     params = VehicleParams()
-    return np.array([100.0, 50.0, 500.0, 0.0, 0.0, -50.0, params.initial_mass])
+    return np.array([100.0, 50.0, 500.0, 0.0, 0.0, -50.0, params.initial_mass, 0.0, 0.0])
 
 
 def run_pid(state0, params, dt=0.05, wind=None, drag=False):

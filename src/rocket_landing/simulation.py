@@ -3,7 +3,7 @@ from readline import parse_and_bind
 import numpy as np
 from fontTools.designspaceLib.types import clamp
 
-from rocket_landing.actuators import clamp_control
+from rocket_landing.actuators import clamp_control, clamp_state_angles
 from rocket_landing.integrators import rk4_step
 
 
@@ -27,6 +27,7 @@ def simulate(state0, control, params, dt, max_steps=100000):
         current_state = states[-1] # latest state from states
 
         next_state = rk4_step(current_state, control, params, dt)
+        next_state = clamp_state_angles(next_state, params)
         times.append(times[-1] + dt)
         states.append(next_state) # adding new next steps to the current state
 
@@ -82,6 +83,7 @@ def simulate_vertical_pid(state0, pid, params, dt, max_steps=100000):
         )
 
         next_state = rk4_step(current_state, control, params, dt)
+        next_state = clamp_state_angles(next_state, params)
         times.append(times[-1] + dt)
         states.append(next_state)
 
@@ -94,7 +96,7 @@ def simulate_vertical_pid(state0, pid, params, dt, max_steps=100000):
 
     return np.array(times), np.array(states)
 
-def simulate_pid(state0, pid_vz, pid_x, pid_y, params, dt, wind=None, drag=False, max_steps=100000):
+def simulate_pid(state0, pid_vz, pid_x, pid_y, params, dt, wind=None, drag=False, max_steps=100000, tilt_rate_gain=5.0):
     """
     Full 3D closed-loop landing attempt: the vertical PID (pid_vz) still
     controls vz exactly like in step 25 (thrust = hover_thrust + correction)
@@ -128,6 +130,7 @@ def simulate_pid(state0, pid_vz, pid_x, pid_y, params, dt, wind=None, drag=False
         x, y, z = current_state[0:3]
         vz = current_state[5]
         mass = current_state[6]
+        alpha, beta = current_state[7:9]
 
         # --- vertical control (unchanged from step 25) ---
         vz_error = 0.0 - vz
@@ -145,12 +148,16 @@ def simulate_pid(state0, pid_vz, pid_x, pid_y, params, dt, wind=None, drag=False
         # given min_thrust > 0, but thrust here is PRE-clamp - cheap
         # safety net before the division below
         safe_thrust = max(thrust, params.min_thrust)
-        alpha = desired_fx / safe_thrust
-        beta = desired_fy / safe_thrust
+        desired_alpha = desired_fx / safe_thrust
+        desired_beta = desired_fy / safe_thrust
 
-        control = clamp_control(np.array([thrust, alpha, beta]), params)
+        alpha_rate_cmd = tilt_rate_gain * (desired_alpha - alpha)
+        beta_rate_cmd = tilt_rate_gain * (desired_beta - beta)
+
+        control = clamp_control(np.array([thrust, alpha_rate_cmd, beta_rate_cmd]), params)
 
         next_state = rk4_step(current_state, control, params, dt, wind, drag)
+        next_state = clamp_state_angles(next_state, params)
         times.append(times[-1] + dt)
         states.append(next_state)
 

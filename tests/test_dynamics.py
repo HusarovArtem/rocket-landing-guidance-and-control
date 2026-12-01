@@ -29,7 +29,7 @@ def test_mass_conserved_at_zero_thrust():
     regardless of gravity or relocity.
     """
     p = VehicleParams()
-    state = np.array([0.0, 0.0, 1000.0, 1.0, 2.0, -3.0, p.initial_mass])
+    state = np.array([0.0, 0.0, 1000.0, 1.0, 2.0, -3.0, p.initial_mass, 0.0, 0.0])
     control = np.array([0.0, 0.0, 0.0]) # thrust=0, alpha=0, beta=0
 
     derivative = dynamics(state, control, p)
