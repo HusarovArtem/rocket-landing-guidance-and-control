@@ -1,10 +1,10 @@
 <div align="center">
 
-# 🚀 rocket-landing-mpc
+# 🚀 rocket-landing-guidance-and-control
 
-### Autonomous Rocket Landing via Model Predictive Control
+### Autonomous Rocket Landing: PID, Analytic Guidance, and MPC
 
-*A 3D returning-first-stage simulator, a PID baseline, and an MPC controller — built from scratch, one tested step at a time.*
+*A 3D returning-first-stage simulator and three controllers — classic PID, a closed-form analytic guidance law, and MPC — compared statistically (grid + Monte Carlo), built from scratch, one tested step at a time.*
 
 ![status](https://img.shields.io/badge/status-in%20progress-yellow)
 ![phase](https://img.shields.io/badge/phase-F%20%7C%20thesis%20writing-blue)
@@ -18,9 +18,11 @@
 
 ## 📖 Overview
 
-This is an engineering thesis (*praca dyplomowa*) project: land a simulated rocket's returning first stage, autonomously, in 3D — first with a classic **PID** controller, then with a **Model Predictive Control (MPC)** controller built on **CasADi + IPOPT** — and compare the two under disturbances (wind, model mismatch, initial-condition errors).
+This is an engineering thesis (*praca dyplomowa*) project: land a simulated rocket's returning first stage, autonomously, in 3D — with **three** controllers of increasing sophistication: a classic **PID** controller, a closed-form **analytic guidance law** (ZEM/ZEV + "suicide burn" feedback, same family as Apollo/SpaceX powered-descent guidance), and a **Model Predictive Control (MPC)** controller built on **CasADi + IPOPT** — and compare all three not just on one scenario, but statistically, across a start-condition grid and Monte Carlo trials with randomized initial conditions and vehicle parameters.
 
-> **Research question:** To what extent does MPC improve the accuracy and quality of a returning rocket's autonomous landing compared to a baseline PID controller, under limited thrust, model uncertainty, and disturbances?
+> **Research question:** To what extent do analytic guidance and MPC improve the accuracy, quality, and — above all — **robustness** (statistically measured success rate across a scenario grid and Monte Carlo trials) of a returning rocket's autonomous landing compared to a baseline PID controller, under limited thrust, model uncertainty, and disturbances?
+
+> **Key finding so far:** evaluating a controller on a single nominal scenario is misleading — the classic flat-gain PID baseline looks fine on one scenario but scores **0/16** on the grid and **0/20** in Monte Carlo trials. The new analytic guidance controller, evaluated the same way, scores **16/16** and **20/20**. See [`rozdzial_05_pid.md`](thesis/docx/rozdzial_05_pid.md) §5.6-5.7.
 
 It's deliberately **not** a 6-DoF, aerodynamically exact rocket simulator — see [Scope & Simplifications](#-scope--simplifications) below. The goal is a physically credible, fully-tested, reproducible GNC (Guidance, Navigation & Control) pipeline, not a maximally realistic one.
 
@@ -127,6 +129,10 @@ Phase F  Thesis writing & finish     ░░░░░░░░░░░░░░�
 - [x] *(stretch)* Aerodynamic drag (`experiments/experiment_f.py`, quadratic drag wired into the REAL simulator only, never MPC's internal model — same pattern as wind/model-mismatch): MPC still meets the §7.1 bar with drag on — position error ≈0.91m (vs 0.77m without, limit ≤2m), touchdown speed ≈0.82 m/s (vs 0.95 m/s without — *better*, limit ≤1 m/s). Drag always opposes velocity, so it gives the real rocket extra, unplanned vertical braking the MPC model doesn't expect — a mild net positive, unlike step 48's Isp-mismatch fragility.
 - [x] *(stretch)* Orientation / body-tilt extension — rate-limited thrust-vector-control (TVC) actuator, **not** full 6-DoF (no quaternions/moment of inertia/torques, per `thesis/plan_original.md`'s explicit exclusion). Breaking change: state grows 7→9 (`alpha`/`beta` move into the state vector), control becomes `[thrust, alpha_rate, beta_rate]` (rates, not angles). **Part 1 (physics + PID)** (`check_step50.py`): new `max_tilt_rate` param, `clamp_control()`/new `clamp_state_angles()` split (rate vs. mechanical-angle limit), PID redesigned as a position→angle→rate cascade. Nominal landing with the new rate-limited actuator: 31.81m / 10.94 m/s (vs. 30.58m / 10.83 m/s baseline) — small, physically-sensible degradation from finite gimbal slew speed, not a bug. **Part 2 (MPC's CasADi model)** (`check_step50_part2.py`): `casadi_dynamics()` reads `alpha`/`beta` from state instead of control, `build_mpc_nlp()`'s state dimension grows to 9, `add_state_and_actuator_constraints()` gets both the updated rate bound on `U` and a brand-new hard bound on the state angles `X[7,:]`/`X[8,:]` (the NLP's own mechanical-stop constraint, since MPC's "state" is a decision variable, not something integrated step by step), and `simulate_mpc()`'s fallback control + real-state clamping updated to match. Verified: CasADi dynamics match the real simulator exactly (diff = 0.0), the rate and angle bounds both pin correctly (including a 50-step-horizon test proving the new angle constraint — not just the rate limit — is what's binding), and a full closed-loop run lands with the tilt angle moving and staying in bounds. Caught a third instance of the same `max_tilt_angle`↔`max_tilt_rate` transcription mix-up along the way.
 
+**Extra, unnumbered iteration (2026-12-01)** — before starting Phase F, in response to a request for much stronger PID/MPC results for the defense: discovered that the classic flat-gain PID, which looks fine on `nominal_scenario()`, actually scores **0/16** on the Experiment B grid and **0/20** on the Experiment E Monte Carlo sweep (seed 48) — no amount of gain retuning fixes this, since a fixed-gain PID has no notion of remaining time-to-go. Added a **third controller**, a closed-form analytic guidance law (`simulate_guidance()`/`run_guidance()` — zero PID terms: a nonlinear "suicide burn" vertical feedback + a quadratic ZEM/ZEV-style horizontal terminal guidance law, same family as Apollo/SpaceX powered-descent guidance), which scores **16/16** and **20/20** on the same tests, under a raised `max_thrust=650000N`. The classic PID was kept byte-for-byte unchanged as a deliberate historical baseline — three controllers now live side by side for a genuine three-way thesis comparison. Also attempted the same kind of fix on the MPC side for its own step-50 regression (`Qv` 1.0→7.0 + the same thrust increase): fixes the nominal-scenario touchdown-speed miss, but — checked against the grid's worst corner — **does not generalize** (still fails badly there), the same overfitting trap demonstrated twice in one session. This prompted a thesis **title change** to foreground the three-controller, statistically-evaluated-robustness framing: *"Tworzenie oprogramowania w języku Python do symulacji, sterowania i statystycznej oceny odporności algorytmów lądowania rakiety (PID, naprowadzanie analityczne, MPC)"*. Full details: [`rozdzial_05_pid.md`](thesis/docx/rozdzial_05_pid.md) §5.6-5.7, [`rozdzial_06_mpc.md`](thesis/docx/rozdzial_06_mpc.md) §6.12.
+
+**Extra, unnumbered iteration (2026-12-02)** — a second follow-up, this time MPC-only: three robustness fixes tried directly in the real code, each validated against the *full* 16-point grid (now parallelized via `ProcessPoolExecutor`, was sequential before — hours → tens of minutes) and the full 20-trial Monte Carlo, not just the nominal scenario. **(1) `Qzem`** (an already-implemented but never-tuned horizontal ZEM/ZEV running-cost term) was tried at 0.05-5.0 and **reverted** — it's neutral at small values and actively worsens touchdown speed at larger ones, because the hard corners' real bottleneck is vertical braking, not lateral miss, and the extra cost term pulls thrust-allocation effort the wrong way. **(2) A pessimistic Isp margin for the NLP's own planning model** (`derated_planning_params()` in `controllers/mpc.py`, plans with Isp×0.85 while the real rocket flies on its true parameters) **was kept** — it directly fixes the step-48 fuel-exhaustion-hover mechanism: trials with `isp_frac<1.0` that previously ran the tank dry hovering now land cleanly, with no nominal-case regression. **(3) The solver-infeasibility fallback was replaced** with one step of the already-validated closed-form guidance law (suicide-burn + ZEM/ZEV) instead of the old ad-hoc "cancel vz and hold position" — a real landing attempt instead of a stall; it rescued one grid point (r0=10, vz0=-80) from a single transient solver failure, though it alone doesn't fix sustained fuel exhaustion. **Net result: Monte Carlo 3/20→7/20 (15%→35%), grid 5/16 (31%, the first full-grid number ever measured at the current Qv=7/max_thrust=650000 parameters)**. **A new, still-unfixed 4th failure mechanism was discovered along the way**: every grid point at the *slowest* fall speed (vz0=-30) fails via fuel exhaustion regardless of lateral distance or engine mismatch — isolated with a clean A/B test (same geometry, only vz0 changed) — a likely receding-horizon "hover trap" where a locally-reasonable near-hover glide burns more cumulative fuel over a long real mission than any single finite horizon window can see. Neither the Isp margin nor the new fallback fixes it; it's an open problem. The large-r0/high-|vz0| thrust-authority limitation from step 50 remains exactly as before (deliberately untouched — further derating planned thrust risked making it worse). Full breakdown: `project_mpc_robustness_investigation` memory note.
+
 </details>
 
 <details>
@@ -155,7 +161,7 @@ rocket-landing-mpc/
 │   ├── actuators.py       # thrust / tilt-angle clamping
 │   ├── simulation.py      # fixed-control simulation loop + landing detection
 │   ├── reference.py       # landing target (position, velocity)
-│   ├── controllers/       # pid.py, (later) mpc.py
+│   ├── controllers/       # pid.py, mpc.py (analytic guidance law lives in simulation.py::simulate_guidance())
 │   ├── environment.py     # wind etc. (Phase E)
 │   └── metrics.py         # landing error, fuel use, violations (Phase C/E)
 ├── scripts/                # manual plotting scripts
@@ -166,7 +172,7 @@ rocket-landing-mpc/
 └── thesis/plan_original.md  # full original thesis brief (+ .en.md)
 ```
 
-Design principle (from the original brief): **dynamics never depends on the controller, and the controller never depends on visualization** — so PID can be swapped for MPC without touching the simulator.
+Design principle (from the original brief): **dynamics never depends on the controller, and the controller never depends on visualization** — so any of the three controllers (PID, analytic guidance, MPC) can be swapped in without touching the simulator.
 
 ## 🛠️ Tech stack
 

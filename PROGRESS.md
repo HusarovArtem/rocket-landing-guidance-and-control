@@ -709,6 +709,90 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
 *Punkt kontrolny Fazy E: pełna, powtarzalna matryca eksperymentów w
 `experiments/`.*
 
+### Dodatkowa iteracja (2026-12-01, poza numeracją kroków) — tytuł pracy i trzeci algorytm
+
+Przed przejściem do Fazy F zrealizowano dodatkową, nienumerowaną iterację,
+wywołaną prośbą o znacznie lepsze wyniki PID/MPC do celów obrony pracy:
+
+- **Odkrycie metodologiczne:** klasyczny regulator PID o stałych
+  wzmocnieniach, oceniany tylko na `nominal_scenario()`, mylnie wygląda
+  sprawnie — na pełnej 16-punktowej siatce (Eksperyment B) i w 20-próbowym
+  teście Monte Carlo (Eksperyment E, ziarno 48) wynik to **0/16 i 0/20**,
+  niezależnie od doboru wzmocnień.
+- **Nowy, trzeci algorytm — naprowadzanie analityczne** (zamknięta forma,
+  rodzina ZEM/ZEV + "suicide burn", zero członów PID,
+  `simulate_guidance()`/`run_guidance()`): **16/16 i 20/20** na tych samych
+  testach, pod zwiększonym `max_thrust=650000 N`. Klasyczny PID zachowany
+  BEZ ZMIAN jako historyczny punkt odniesienia (`simulate_pid()`/
+  `run_pid()`, oryginalne wzmocnienia) — trzy algorytmy, nie zastąpienie.
+- **Częściowa naprawa regresji MPC po kroku 50** (`Qv=1,0→7,0` +
+  `max_thrust=650000`): naprawia prędkość przyziemienia na scenariuszu
+  nominalnym (0,915 m/s), ale **NIE generalizuje** — najgorszy punkt
+  siatki (`r0=200, vz0=-80`) wciąż zawodzi (9,70 m / 4,61 m/s). MPC
+  pozostaje strukturalnie niezmienione jako "prawdziwy" MPC (tylko
+  kalibracja wag/parametrów, nie zmiana algorytmu).
+- **Zmiana tytułu pracy** (uzgodniona z promotorem/studentem) na:
+  *"Tworzenie oprogramowania w języku Python do symulacji, sterowania i
+  statystycznej oceny odporności algorytmów lądowania rakiety (PID,
+  naprowadzanie analityczne, MPC)"* — odzwierciedla trzy algorytmy i
+  statystyczną (siatka + Monte Carlo) metodykę oceny odporności jako
+  centralny temat pracy, nie tylko dodatek. Rozdziały 1, 2, 5, 6, 8-9 oraz
+  strona tytułowa zaktualizowane pod nowy tytuł i trójstronne porównanie.
+- Odczytano i uwzględniono oficjalną procedurę dyplomowania WZMiT UAFM
+  (struktura pracy, formatowanie, wymagana długość 80-110 tys. znaków dla
+  pracy inżynierskiej, 5 wymaganych załączników w tym deklaracja
+  wykorzystania narzędzi SI).
+
+Szczegóły techniczne i pełne wyniki: `thesis/docx/rozdzial_05_pid.md`
+(p. 5.6-5.7), `thesis/docx/rozdzial_06_mpc.md` (p. 6.12).
+
+### Dodatkowa iteracja (2026-12-02, poza numeracją kroków) — odporność MPC
+
+Druga dodatkowa, nienumerowana iteracja, skoncentrowana wyłącznie na MPC:
+trzy próby naprawy odporności, bezpośrednio w prawdziwym kodzie (ten sam
+precedens co iteracja z 2026-12-01), każda zwalidowana na pełnej 16-punktowej
+siatce (Eksperyment B, teraz zrównoleglonej przez `ProcessPoolExecutor` —
+wcześniej sekwencyjna) i pełnym 20-próbowym Monte Carlo (Eksperyment E,
+ziarno 48), nie tylko na scenariuszu nominalnym:
+
+- **Qzem (koszt boczny ZEM/ZEV w `stage_cost()`) — WYCOFANY.** Przetestowane
+  wartości 0,05-5,0 albo nic nie zmieniają, albo **szkodzą** (im większe
+  Qzem, tym gorsza prędkość przyziemienia na trudnych punktach siatki) —
+  dominującym problemem na tych punktach jest prędkość WERTYKALNA, nie
+  boczne niedolecenie, więc dodatkowy koszt boczny tylko odciąga siłę ciągu
+  od hamowania. Pozostawiono `Qzem=0,0` (bez zmian).
+- **Margines Isp w modelu planowania MPC — ZACHOWANY, realnie pomaga.**
+  Nowa `derated_planning_params()` (`controllers/mpc.py`) planuje z Isp
+  pomnożonym przez 0,85 (silnik "na papierze" gorszy niż w rzeczywistości),
+  podczas gdy prawdziwa rakieta leci na prawdziwych parametrach — wyłącznie
+  dla `experiment_e.py` (tam, gdzie faktycznie występuje niedopasowanie
+  silnika). Naprawia DOKŁADNIE mechanizm "wygaśnięcia paliwa" z Eksperymentu
+  E (próby z `isp_frac<1,0`, które wcześniej zawisały nad lądowiskiem do
+  wyczerpania zbiornika) bez pogorszenia scenariusza nominalnego.
+- **Fallback po niewykonalności solvera — ZASTĄPIONY prawem naprowadzania.**
+  Stary, prowizoryczny fallback (tylko "zgaś vz, trzymaj pozycję") zamieniony
+  na jeden krok już zwalidowanego prawa `simulate_guidance()` (suicide burn +
+  ZEM/ZEV) — realna próba lądowania, nie tylko "poczekaj". Sam nie naprawia
+  utraty paliwa na dłuższą metę, ale realnie uratował jeden punkt siatki
+  (r0=10, vz0=-80) z jednym przejściowym niepowodzeniem solvera.
+- **Wynik po wszystkich trzech zmianach:** Monte Carlo **3/20 → 7/20
+  (15%→35%)**, siatka **5/16 (31%)** — pierwszy pełny przebieg siatki dla
+  bieżących parametrów (Qv=7,0, max_thrust=650000), bez wcześniejszego
+  punktu odniesienia do porównania.
+- **Nowo odkryty, NIENAPRAWIONY czwarty mechanizm awarii — "pułapka wisu"
+  przy wolnym opadaniu:** wszystkie 4 punkty siatki z vz0=-30 (najwolniejsze
+  opadanie w zakresie testów) zawodzą przez wygaśnięcie paliwa (8-9
+  niepowodzeń solvera), niezależnie od r0 i BEZ żadnego niedopasowania
+  silnika — potwierdzone izolowanym testem A/B (ta sama geometria, inna
+  tylko prędkość). Ani margines Isp, ani nowy fallback tego nie naprawiają;
+  pozostaje jako osobny, otwarty problem na przyszłość.
+- Pozostały, niezmieniony mechanizm: ograniczenie siły ciągu/czasu przy
+  dużym r0 i/lub dużej prędkości opadania (np. r0=200,vz0=-80: identyczne
+  liczby jak przed tą iteracją) — celowo nienaruszony, bo dalsze
+  "uszczuplanie" planowanego ciągu groziło pogorszeniem właśnie tego punktu.
+
+Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
+
 ## Faza F — Pisanie pracy i finisz
 
 - [ ] 51. Weryfikacja numeryczna (czułość na krok czasowy, audyt naruszeń

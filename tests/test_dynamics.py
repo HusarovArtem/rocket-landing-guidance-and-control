@@ -1,6 +1,5 @@
 import numpy as np
 import pytest
-from scipy.differentiate import derivative
 
 from rocket_landing.params import VehicleParams
 from rocket_landing.dynamics import dynamics, free_fall_dynamics

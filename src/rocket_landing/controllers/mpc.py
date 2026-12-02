@@ -1,3 +1,5 @@
+import copy
+
 import casadi as ca
 import numpy as np
 import logging
@@ -10,11 +12,11 @@ logger = logging.getLogger(__name__)
 
 def casadi_dynamics(state, control, params):
     """
-    Symbolic version of dynamics() from dynamics.py. Returns the
-    time-derivative of the state (d(state)/dt), length 7, same order as
-    state itself - EXACTLY the same physical model (gravity + thrust +
-    fuel burn, no air resistance), just written with CasADI's own
-    functions so it can be plugged into a symbolic optimization problem later
+    Symbolic (CasADi) version of dynamics.py's dynamics(): same model
+    (gravity + thrust + fuel burn, no air resistance), written with
+    ca.sin/ca.cos instead of np.sin/np.cos so it can be used inside a
+    symbolic NLP. state is 9 elements, control is 3 - same layout as
+    dynamics().
     """
     vx = state[3]
     vy = state[4]
@@ -27,100 +29,69 @@ def casadi_dynamics(state, control, params):
     alpha_rate = control[1]
     beta_rate = control[2]
 
-    # --- gravity: identical idea to dynamics.py - straight down, doesn't
-    # depend on mass or control at all.
-    ax_gravity = 0.0
-    ay_gravity = 0.0
     az_gravity = 0.0 - params.g
 
-    # --- thrust direction: same formula as thrust_direction() in
-    # dynamics.py (d/alpha/beta) = [sin(a)cos(b), sin(b), cos(a)cos(b)]),
-    # but using ca.sin/ca.cos (CasADi's trig) instead of np.sin/np.cos.
     dir_x = ca.sin(alpha) * ca.cos(beta)
     dir_y = ca.sin(beta)
     dir_z = ca.cos(alpha) * ca.cos(beta)
 
+    ax = thrust * dir_x / mass
+    ay = thrust * dir_y / mass
+    az = az_gravity + thrust * dir_z / mass
 
-    # -- thrust acceleration: force / mass, same Newton's-2nd-law idea
-    # as dynamics.py ( a = F/m, done per-component).
-    ax_thrust = thrust * dir_x / mass
-    ay_thrust = thrust * dir_y / mass
-    az_thrust = thrust * dir_z / mass
-
-    ax = ax_gravity + ax_thrust
-    ay = ay_gravity + ay_thrust
-    az = az_gravity + az_thrust
-
-    # --- mass flow: identical formula to dynamics.py.
     mass_rate = -thrust / (params.isp * params.g0)
 
-    # ca.vertcat is CasADi's version of np.concatenate: it stacks scalar
-    # expressions into ONE column vector, in the order given here
-    return ca.vertcat(vx, vy,vz, ax, ay, az, mass_rate, alpha_rate, beta_rate)
+    return ca.vertcat(vx, vy, vz, ax, ay, az, mass_rate, alpha_rate, beta_rate)
 
 def casadi_rk4_step(state, control, params, dt):
-    """
-    Symbolic version of rk4_step() from integrators.py. Advances `state`
-    forward by one step `dt`, using the SAME classic RK4 formula (4
-    derivative samples, combined with wights 1/2/2/1 over 6) - but
-    written with CasADi expression (casadi_dynamics instead of
-    dynamics) so it can live inside a symbolic optimization problem.
-    """
-    # k1: derivative at the start of the step - identical idea to
-    # rk4_step(), just calling casadi_dynamics instead of dynamics
+    """Symbolic version of integrators.py's rk4_step(), using casadi_dynamics."""
     k1 = casadi_dynamics(state, control, params)
-
-    # k2: derivative at a trial half-step forward using k1
     k2 = casadi_dynamics(state + dt / 2 * k1, control, params)
-
-    # k3: derivative at another trial half-step, this time using k2
     k3 = casadi_dynamics(state + dt / 2 * k2, control, params)
-
-     # k4: derivative at a trialfull step forward using k3
     k4 = casadi_dynamics(state + dt * k3, control, params)
-
-    # combine the four slope estimates with the classic RK4 weights
     return state + dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
 
 class MpcWeights:
     """
-    Tuning knobs for the MPC cost function - how much each kind of
-    "badness" matters relative to the others. Every weight here is a
-    single scalar applied the SAME to all 3 axes (x, y, z) - a real MPC
-    could use a full matrix (different weight per axis), but a single
-    scalar per term is the simplest version that still lets us express
-    the full cost formula from the thesis plan. Can be replaced with a
-    proper per-axis/matrix version later if needed - not today.
-
-    These starting numbers are placeholders, not tuned yet (tuning is
-    step 47, "MPC parameter sweep") - they only need to be "reasonable
-    enough" for us to manually check the cost formula is wired up
-    correctly
+    Tuning knobs for the MPC cost function - one scalar weight per cost
+    term, applied equally across all 3 axes. See stage_cost()/
+    terminal_cost() for how each weight is actually used.
     """
 
-
     def __init__(self, config_path=None):
-        self.Qr = 1.0    # running cost: position error (per step k)
-        self.Qv = 1.0    # running cost: velocity error (per step K)
-        self.R = 1e-6    # running cost: control effort size (thrust is
-                         # a bug number in Newtons, so this weight must
-                         # be tiny or it would completely dominate)
-        self.S = 1e-6    # running cost: control CHANGE (delta_u) between
-                         # consecutive steps - penalizes jerky control
+        self.Qr = 1.0    # running cost: position error
+        self.Qv = 7.0    # running cost: velocity error (was 1.0 - the hard
+                         # terminal constraint alone only pins down the
+                         # FINAL state, saying nothing about how velocity
+                         # should decay on the way there; this shapes the
+                         # whole approach, which both fixed the step-50
+                         # touchdown-speed miss on the guided-descent
+                         # config (1.163->0.915 m/s) and, as a side
+                         # effect, cut iteration count/wall time too
+                         # (286->245 avg iterations) - not the 50 that
+                         # caused a fuel-burning hover artifact in the
+                         # step-47 sweep, well below that cliff edge)
+        self.R = 1e-6    # running cost: control effort (thrust is in
+                         # Newtons, so this must stay tiny or it dominates)
+        self.S = 1e-6    # running cost: control change between steps (jerk)
+        self.Qf = 10.0   # terminal cost: final position/velocity error
+        self.w_m = 0.001 # terminal cost: fuel used (small - matters less
+                         # than actually landing well)
 
-        self.S = 1e-6    # running cost: control CHANGE (delta_u) between
-                         # consecutive steps - penalizes jerky control
-        self.Qf = 10.0   # terminal cost: final velocity (bigger than Qv,
-                         # same reasoning - a "soft landing" needs small
-                         # final velocity specifically, not just on average
-        self.w_m = 0.001 # terminal cost: fuel used (initial_mass - final
-                         # mass) - small weight, fuel saving matters but
-                         # much less than actually landing well
-
-        # NEW: cost of using the eps_r/eps_v "slack" (step 48 fix).
-        # Big number on purpose - the solver should only ever use slack
-        # when it truly has no other option, never as a cheap shortcut.
+        # Cost of using the eps_r/eps_v terminal "slack" - large on
+        # purpose, so the solver only uses it when truly infeasible
+        # otherwise (see solve_open_loop_trajectory()).
         self.slack_penalty = 1e5
+
+        # Horizontal ZEM (Zero-Effort-Miss) running cost weight: penalizes
+        # (pos_xy + vel_xy*t_go)^2 / t_go^2 at each horizon step, where
+        # t_go is the known remaining horizon time (N-k)*dt - the same
+        # time-to-go-normalized quantity the working closed-form Guidance
+        # controller already uses (simulate_guidance()), instead of a flat
+        # Qr*pos_err^2 that can't tell how much time is actually left to
+        # correct a lateral offset. See stage_cost(). 0.0 = off (default,
+        # no behavior change) until tuned.
+        self.Qzem = 0.0
 
         if config_path is not None:
             self._load_from_yaml(config_path)
@@ -129,23 +100,29 @@ class MpcWeights:
         with open(config_path) as f:
             data = yaml.safe_load(f)
 
-        for field in ("Qr", "Qv", "R", "S", "Qf", "w_m", "slack_penalty"):
+        for field in ("Qr", "Qv", "R", "S", "Qf", "w_m", "slack_penalty", "Qzem"):
             if field in data:
                 setattr(self, field, data[field])
 
-def stage_cost(state, control, control_prev, target, weights):
+def stage_cost(state, control, control_prev, target, weights, t_go):
     """
-    THe cost added at ONE time step k along the MPN horizon (the "running"
-    or "stage" cost - this gets summed over every step in the horizon
+    Cost added at one horizon step k:
+        Qr*||pos_error||^2 + Qv*||vel_error||^2 + R*||control||^2
+        + S*||control - control_prev||^2 + Qzem*||zem_xy||^2 / t_go^2
 
-        cost_k = Qr*||position_error||^2 + Qv*||velocity_error||^2
-                 + R*||control||^2 + S*||control-control_prev||^2
+    t_go: known remaining horizon time at this step, (N-k)*dt, floored at
+    dt - a plain float (not symbolic), since N/k/dt are all known when
+    the NLP is built. Used only by the Qzem term below.
 
-    Each term penalizes a DIFFERENT kind of "badness": being far from the
-    target (position/velocity error), and using large or jerky control
-    (control size / control change). ca.sumsqr(v) is CasADi's shortcut
-    for sum of v[1]**2 over all entires" - i.e. ||v||^2, the squared
-    Euclidean length of a vector
+    The Qzem term adds a horizontal (x,y) Zero-Effort-Miss cost:
+    zem_xy = pos_xy + vel_xy*t_go is where the vehicle would end up
+    laterally if no further lateral correction were applied for the
+    remaining time t_go - the same quantity simulate_guidance()'s ZEM/ZEV
+    law drives to zero. Dividing by t_go^2 makes the same lateral miss
+    matter more as less time remains, instead of a flat Qr*pos_err^2
+    that can't distinguish "100m off with 20s left" from "100m off with
+    2s left". 0 by default (weights.Qzem == 0) - no behavior change
+    unless explicitly enabled.
     """
     position = state[0:3]
     velocity = state[3:6]
@@ -160,22 +137,20 @@ def stage_cost(state, control, control_prev, target, weights):
     delta_u = control - control_prev
     delta_control_cost = weights.S * ca.sumsqr(delta_u)
 
-    return position_cost + velocity_cost + control_cost + delta_control_cost
+    pos_xy_error = position_error[0:2]
+    vel_xy_error = velocity_error[0:2]
+    zem_xy = pos_xy_error + vel_xy_error * t_go
+    zem_cost = weights.Qzem * ca.sumsqr(zem_xy) / t_go**2
+
+    return position_cost + velocity_cost + control_cost + delta_control_cost + zem_cost
 
 
 def terminal_cost(state, initial_mass, target, weights):
     """
-    The cost added ONCE, only at the very END of the horizon (step N) -
-    this is what actually rewards the landing target, not just
-    passing near it along the way (that's what stage_cost already covers
-    every step):
-
-        cost_N = Qf*||position_error_N||^2 + Pf*||velocity_N||^2
-                 + w_m*(initial_mass - mass_N)
-
-    There's no "control term here - by definition there is no control
-    decision happening after the last state of the horizon, so nothing
-    like control/delta_control_cost applies to this point.
+    Cost added once, at the end of the horizon (step N) - rewards
+    actually reaching the landing target, not just passing near it:
+        Qf*||pos_error_N||^2 + Qf*||vel_N||^2 + w_m*(initial_mass - mass_N)
+    No control term - there's no control decision after the last state.
     """
     position = state[0:3]
     velocity = state[3:6]
@@ -191,41 +166,20 @@ def terminal_cost(state, initial_mass, target, weights):
 
 def build_mpc_nlp(params, N, dt):
     """
-    Builds the SKELETON of the MPC optimization problem (NLP):
-    the decision variables (predicted state and control trajectories over
-    the horizon) and the dynamics constraints that tie them together.
+    Builds the decision variables and dynamics constraints of the MPC
+    NLP: state trajectory X (9 x N+1) and control trajectory U (3 x N),
+    tied together by casadi_rk4_step at every consecutive pair of
+    steps. No cost function or bounds yet - those are added by
+    add_state_and_actuator_constraints()/solve_open_loop_trajectory().
 
-    Nothing else yet - no cost function, no actuator/state bounds, no
-    initial-condition constraint. Those come in later steps (34: bounds,
-    35: cost + initital condition + solve). THis step only answers:
-    "what are we optimizing OVER, and what makes a candidate trajectory
-    physically possible in the first place?"
-
-    N - number of control steps in the horizon (prediction horizon
-    length, e.g. 30)
-    dt - duration of one step in seconds (same model used inside
-    casadi_rk4_step
-
-    Returns (opti, X, U) so later steps can add bounds,
-    the intial-state constaint, and the cost function on top f the SAME
-    problem - opti.subject_to()/opti.minimie() can be called again from
-    outside the function.
+    Returns (opti, X, U) so the caller can keep adding to the same
+    problem.
     """
     opti = ca.Opti()
 
-    # State trajectory: one state column (length 7) per horizon point -
-    # N+1 pints total, k=0 ("now") through k=N (end of horizon).
     X = opti.variable(9, N + 1)
-
-    # Control trajectory: one state column (length 3) per horizon
-    # STEP N columns total , k = 0 through k=N-1. There is no control
-    # decision "after" the last state, same reasoning, as terminal_cost
     U = opti.variable(3, N)
 
-    # Dynamics constraint: force every consecutive pair of steps to be
-    # consistent with the discretized physics (casadi_rk4_step) under
-    # the chosen control at that step. This is what turns "N+1 arbitrary
-    # state columns into "one physically-possible predicted trajectory".
     for k in range(N):
         x_next_predicted = casadi_rk4_step(X[:, k], U[:, k], params, dt)
         opti.subject_to(X[:, k+1] == x_next_predicted)
@@ -235,10 +189,12 @@ def build_mpc_nlp(params, N, dt):
 
 def add_state_and_actuator_constraints(opti, X, U, params):
     """
-    Adds the SAME physical limits already used by clamp_control() for the
-    simulator - but here they go directly INTO the optimizer as hard
-    constraints it must respect WHILE searching for a solution, instead of
-    clipping an already chosen control AFTER the fact.
+    Hard bounds on the actuator (thrust, tilt rate) and the predicted
+    state (height >= 0, mass >= dry_mass, tilt angle within limits) -
+    the same physical limits clamp_control()/clamp_state_angles()
+    enforce on the real rocket, but given to the optimizer as
+    constraints it must respect while searching, not applied after the
+    fact.
     """
     thrust = U[0, :]
     alpha_rate = U[1, :]
@@ -259,61 +215,66 @@ def add_state_and_actuator_constraints(opti, X, U, params):
     opti.subject_to(opti.bounded(-params.max_tilt_angle, beta, params.max_tilt_angle))
 
 
+def derated_planning_params(params, isp_margin=1.0, thrust_margin=1.0):
+    """
+    Returns a shallow copy of params with isp and max_thrust scaled
+    down by the given fractions (<=1.0) - a deliberately pessimistic
+    engine model handed to the NLP's own planning dynamics
+    (casadi_dynamics()/add_state_and_actuator_constraints()), so the
+    plan it builds always assumes a WORSE engine than reality. Only
+    the symbolic planning model sees this; the real rocket (rk4_step,
+    called from simulate_mpc() with the true params/real_params) is
+    never touched. 1.0 for either margin = no change.
+
+    This targets the Monte Carlo fuel-exhaustion failure mode: when
+    the real engine's Isp is below what the planner assumes
+    (isp_frac<1.0 in experiment_e.py), the planner's own hard
+    terminal/mass constraints become infeasible near the ground and
+    simulate_mpc() falls back to a safety controller. Planning against
+    a pessimistic isp/thrust from the start means the planned fuel/
+    thrust budget already has the same margin baked in, so a real
+    engine at or above that margin stays within what was planned for.
+    """
+    planning_params = copy.copy(params)
+    planning_params.isp = params.isp * isp_margin
+    planning_params.max_thrust = params.max_thrust * thrust_margin
+    return planning_params
+
+
 def solve_open_loop_trajectory(params, weights, target, x0, N, dt,
                                u_prev=None, X_guess=None, U_guess=None, eps_r=None, eps_v=None):
     """
-    Builds and solves ONE full MPC optimization problem, from a single
-    starting state x0, over a fixed horizon of N steps - NOT the
-    receding-horizon MPC loop yet (that's step 36). This is just a
-    "preview": what trajectory would the optimizer plan RIGHT NOW,
-    before any close-loop correction ever happens ?
+    Builds and solves one full MPC NLP from a single starting state x0
+    over a fixed horizon of N steps (not the closed loop - see
+    simulate_mpc() for that). Wires together build_mpc_nlp(),
+    add_state_and_actuator_constraints(), stage_cost()/terminal_cost(),
+    plus the initial-state constraint pinning X[:, 0] == x0.
 
-    This wires together every piece from steps 32-34:
-        - build_mpc_nlp(): the decision variables + dynamics constraints
-        - add_state_and_actuator_constraints(): the physical bounds
-        - stage_cost() / terminal_cost(): what "good" means
-    plus the ONE thing build_mpc_nlp() deliberately left out: pinning
-    the very first state to a concrete starting point.
+    u_prev: the control actually applied just before this solve, so the
+    delta_u penalty at k=0 compares against something real once this is
+    called repeatedly inside simulate_mpc(). None (a one-off solve)
+    falls back to comparing U[:, 0] against itself.
 
-    Returns (X_opt, U_opt) as plain numpy arrays (7 x (N+1) and 3 x N)
-    so the result can be printed/plotted directly.
+    X_guess/U_guess: warm-start - a previous solve's own solution can be
+    handed in as the starting guess for the next one, since consecutive
+    closed-loop solves are very similar to each other.
 
-    *** Adding new optionall argument: u_prev as for step 36
+    eps_r/eps_v: soft terminal constraints. Instead of a hard box the
+    final predicted position/velocity error must satisfy exactly (which
+    can make the whole NLP infeasible), a small non-negative slack
+    variable is allowed through, but made expensive via
+    weights.slack_penalty - the solver only uses it when a tight landing
+    is genuinely impossible (e.g. model/engine mismatch), instead of
+    raising with no answer at all.
 
-    u_prev is the control that was Actuallt applied to the rocket just before
-    this solve (needed so the delta_u penalty at k=0 compares against real, once
-    this gets called repeatedly inside a closed loop - step 36). If u_prex is None
-    (a one-off, standalone comparing its control against itself, same as before
-    giving a harmless zero, detat_u at k=0
-
-
-    *** Adding two new optional params X_guess and U_guess  (step 37)
-
-    This is what makes warm-starting possible: a solve from on real step
-    can hand its OWN solution forward as the starting guess for the NEXT real
-    steps. Since consecutive solves along a receding horizon are very similar
-    to each other (same physics, nearly the same starting state), this gives
-    IPOPT a near-connect answer to start from, instead of guessing from scratch every single time.
-
-    *** eps_r / eps_v are now SOFT (step 48 fix)
-
-    Instead of a plan hard rule ("must be exactly inside this box or the
-    whole problem has no answer"), we add a small slack number that is
-    allowed to go above zero, but is made very expensive in the cost.
-    The solver will still try hard to keep slack at exactly 0 (a real,
-    tight landing) whenever that is possible - but is it is truly
-    impossible (e.g. the real engine does not match the model), it now
-    has a fallback answer instead of throwing an error with nothing to
-    give back.
+    Returns (X_opt, U_opt, iter_count) as plain numpy arrays (9 x (N+1)
+    and 3 x N).
     """
 
     opti, X, U = build_mpc_nlp(params, N, dt)
     add_state_and_actuator_constraints(opti, X, U, params)
 
-    # The initial-state constraint: "The predicted trajectory must start
-    # from where the rocket ACTUALLY is right now" - without this, X[:, 0]
-    # would be free to be anything the optimizer likes
-    opti.subject_to(X[:,0] == x0)
+    opti.subject_to(X[:, 0] == x0)
 
     slack_r = None
     slack_v = None
@@ -321,7 +282,7 @@ def solve_open_loop_trajectory(params, weights, target, x0, N, dt,
         pos_err_N = X[0:3, N] - target.position
         slack_r = opti.variable()
         opti.subject_to(slack_r >= 0)
-        opti.subject_to(ca.sumsqr(pos_err_N) <= eps_r**2 + slack_r) # True 3d distance, not a per-axis box
+        opti.subject_to(ca.sumsqr(pos_err_N) <= eps_r**2 + slack_r)  # true 3D distance
     if eps_v is not None:
         slack_v = opti.variable()
         opti.subject_to(slack_v >= 0)
@@ -337,10 +298,10 @@ def solve_open_loop_trajectory(params, weights, target, x0, N, dt,
             control_prev = u_prev
         else:
             control_prev = U[:, 0]
-        cost = cost + stage_cost(X[:, k], U[:, k], control_prev, target, weights)
+        t_go = max((N - k) * dt, dt)
+        cost = cost + stage_cost(X[:, k], U[:, k], control_prev, target, weights, t_go)
     cost = cost + terminal_cost(X[:, N], initial_mass, target, weights)
 
-    # New: pay a big price for every bit of slack actually used (step 48 fix)
     if slack_r is not None:
         cost = cost + weights.slack_penalty * slack_r
     if slack_v is not None:
@@ -351,8 +312,8 @@ def solve_open_loop_trajectory(params, weights, target, x0, N, dt,
     if X_guess is None:
         X_guess = np.tile(np.array(x0).reshape(-1, 1), (1, N+1))
     if U_guess is None:
-        hover_u = np.array([params.initial_mass * params.g, 0.0,0.0])
-        U_guess = np.tile(hover_u.reshape(-1,1), (1,N))
+        hover_u = np.array([params.initial_mass * params.g, 0.0, 0.0])
+        U_guess = np.tile(hover_u.reshape(-1, 1), (1, N))
 
     opti.set_initial(X, X_guess)
     opti.set_initial(U, U_guess)
@@ -364,96 +325,118 @@ def solve_open_loop_trajectory(params, weights, target, x0, N, dt,
 
 
 def simulate_mpc(state0, params, weights, target, N, dt,
-                 max_steps=1000, warm_start= True, wind=None, real_params=None,  shrink_horizon_to=None, eps_r=None, eps_v=None, drag=False):
+                 max_steps=1000, warm_start=True, wind=None, real_params=None, shrink_horizon_to=None, eps_r=None, eps_v=None, drag=False,
+                 planning_isp_margin=1.0, planning_thrust_margin=1.0):
     """
-    The receding-horizon MPC loop (step 36): at EVERY real time step,
-    solve a FRESH NLP from the rocket's current REAL state, apply ONLY
-    the first control U[:, 0] from that plan to the real rocket, advance
-    one real step, then THROW AWAY the rest of the plan and repeat from
-    the new state. This is the mechanizm discussed as "receding
-    horizon"- the planning window always starts at "now and slides
-    forward with time, instead of being computed once and blindly  followed
+    The receding-horizon MPC loop: at every real step, solve a fresh
+    NLP from the rocket's current REAL state, apply only the first
+    control U[:, 0] to the real rocket, advance one real step, then
+    discard the rest of the plan and repeat from the new state.
 
-    The REAL rocket is advanced with rk4_step() (integrators.py) and
-    clamp_control() (actuators.py) - the SAME, independent, non-CasADi
-    functions already ised by simulate_pid() - deliberately NOT
-    casadi_rk4_step(). This keeps "what the MPC predicts" and "wha
-    actually happends to the rocket" as separate implementations
-    (same reasoning as step 30 - needed later for the model-mismatch
-    experiment, step 45). clamp_control() is a cheap safety net here:
-    the NLP's own bounds should already guarantee U[:, 0] respects the
-    limits, clamping just protects against solver tolerance slack.
+    The real rocket is advanced with rk4_step()/clamp_control() -
+    deliberately NOT casadi_rk4_step() - so "what the MPC predicts" and
+    "what actually happens" stay separate implementations (needed for
+    model-mismatch experiments, where real_params differs from params).
+    clamp_control() here is just a safety net against solver tolerance
+    slack; the NLP's own bounds should already respect the limits.
 
-    When warm_start = True (the new default - step 37), each real step's
-    solve hans its OWN solution forward - SHIFTED by one step - as the starting
-    guess for the NEXT real step's above.
+    shrink_horizon_to: if given, the horizon length shrinks by one each
+    real step (down to this floor) instead of staying fixed at N - lets
+    a long horizon apply its hard terminal constraint at a real, fixed
+    moment in time rather than deferring it forever.
+
+    warm_start: hands each solve's own solution (shifted by one step)
+    forward as the next real step's starting guess.
+
+    planning_isp_margin/planning_thrust_margin: see
+    derated_planning_params() - fractions (<=1.0, default 1.0 = no
+    change) applied to the engine model the NLP itself plans against,
+    so the plan always assumes a worse engine than the real one.
+
+    On solver failure: falls back to one step of the same validated
+    closed-form guidance law as simulate_guidance() (suicide-burn
+    vertical braking + ZEM/ZEV horizontal correction), computed fresh
+    from the current real state, rather than repeating a stale control
+    - this is only a safety net for rare infeasible solves, not the
+    main controller, but it is a real landing attempt (not just
+    "cancel vz and hold position") since the NLP can go infeasible
+    repeatedly in a row under a bad model mismatch.
 
     Returns:
-        times       - 1D array, one timestamp per REAL step (like simulate_pid)
-        states      - 2D array, one row per REAL state
-        controls    - 2D array, one row per control ACTUALLY applied
-                    (only ever U[:, 0] of each solve - never the rest o the plan)
+        times, states   - one entry per REAL step (like simulate_pid)
+        controls        - the control actually applied each step (only
+                           ever U[:, 0] of whichever solve ran that step)
+        iter_counts      - IPOPT iteration count per step (0 on failure)
+        solve_failed     - bool per step, whether that solve failed
     """
     times = [0.0]
     states = [np.array(state0, dtype=float)]
     controls = []
-    iter_counts=[]
-    solve_failed=[]
+    iter_counts = []
+    solve_failed = []
 
-    u_prev = None # no REAL prev control exists yet at the first step
+    u_prev = None
     X_guess = None
     U_guess = None
 
     if real_params is None:
         real_params = params
 
+    planning_params = params
+    if planning_isp_margin != 1.0 or planning_thrust_margin != 1.0:
+        planning_params = derated_planning_params(params, planning_isp_margin, planning_thrust_margin)
+
     for i in range(max_steps):
-        current_state = states[-1] # last element (current)
+        current_state = states[-1]
         current_N = N if shrink_horizon_to is None else max(shrink_horizon_to, N - i)
 
-        # if the horizon size CHANGED since the last solve, the warm-start
-        # guess from last time has the wrong shape - drop it, same idea as
-        # X_guess/U_guess already being reset on solver failure today
+        # Horizon length changed since the last solve -> warm-start
+        # guess has the wrong shape, drop it.
         if X_guess is not None and X_guess.shape[1] != current_N + 1:
             X_guess = None
             U_guess = None
 
         try:
             X_opt, U_opt, iters = solve_open_loop_trajectory(
-                params, weights, target, current_state, current_N, dt,
+                planning_params, weights, target, current_state, current_N, dt,
                 u_prev=u_prev, X_guess=X_guess, U_guess=U_guess,
                 eps_r=eps_r, eps_v=eps_v
             )
             failed = False
-        except RuntimeError as e:
+        except RuntimeError:
             logger.warning("MPC solve failed at real step: %d (infeasible) - using fallback control", i)
             failed = True
             iters = 0
             X_opt, U_opt = None, None
 
         if failed:
-            # NEW (step 48 fix): compute a FRESH control from the current
-            # real state, instead of repeating the same frozen control
-            # every failing step. Same simple idea as the PID controller
-            # (controller/pid.py) - push thrust against the fall speed,
-            # tilt against the sideways drift - just done once, with no
-            # memory between steps (no need for one here, this is only
-            # a safety net for rare solver failures).
             x, y, z = current_state[0:3]
             vx, vy, vz = current_state[3:6]
             mass = current_state[6]
             alpha = current_state[7]
             beta = current_state[8]
 
-            hover_thrust = mass * real_params.g
-            thrust = hover_thrust + 1500.0 * (0.0 - vz)
-            desired_fx = 500.0 * (0.0  - x)
-            desired_fy = 500.0 * (0.0 - y)
+            # Same validated closed-form guidance law as
+            # simulate_guidance() (margin=1.50, tilt_rate_gain=20.0 -
+            # its own defaults) - a real attempt to land, not just
+            # "cancel vz and hold position" like the old fallback,
+            # which only ever bled fuel near the ground once the NLP
+            # started going infeasible under a model mismatch.
+            guidance_margin = 1.50
+            a_required = vz**2 / (2.0 * max(z, 1.0))
+            thrust = mass * (real_params.g + guidance_margin * a_required)
+
+            t_go = 2.0 * max(z, 1.0) / max(abs(vz), 1.0)
+            ax_cmd = -(6.0 * x + 4.0 * vx * t_go) / t_go**2
+            ay_cmd = -(6.0 * y + 4.0 * vy * t_go) / t_go**2
+            desired_fx = mass * ax_cmd
+            desired_fy = mass * ay_cmd
+
             safe_thrust = max(thrust, real_params.min_thrust)
             desired_alpha = desired_fx / safe_thrust
             desired_beta = desired_fy / safe_thrust
 
-            tilt_rate_gain=5.0
+            tilt_rate_gain = 20.0
             alpha_rate = tilt_rate_gain * (desired_alpha - alpha)
             beta_rate = tilt_rate_gain * (desired_beta - beta)
 
@@ -464,21 +447,20 @@ def simulate_mpc(state0, params, weights, target, N, dt,
         solve_failed.append(failed)
         iter_counts.append(iters)
 
-        # New (step 49): drag only ever touches the REAL rocket, never
-        # the NLP's own planning model above - same idea as wind
+        # drag only ever touches the REAL rocket, never the NLP's own
+        # planning model above - same idea as wind.
         next_state = rk4_step(current_state, control, real_params, dt, wind, drag)
-        next_state=clamp_state_angles(next_state, real_params)
+        next_state = clamp_state_angles(next_state, real_params)
         times.append(times[-1] + dt)
         states.append(next_state)
         controls.append(control)
 
         u_prev = control
 
-
-        # NEW (step 48 fix): also drop the warm-start guess after ANY
-        # failed solve, not just on a horizon-size change - starting the
-        # next try fresh gives the solver a reals chance at a different
-        # answer, instead of reusing the same guess that just failed.
+        # Also drop the warm-start guess after any failed solve, not
+        # just on a horizon-size change - gives the next solve a real
+        # chance at a different answer instead of reusing one that just
+        # failed.
         if failed or not warm_start:
             X_guess = None
             U_guess = None
@@ -486,9 +468,9 @@ def simulate_mpc(state0, params, weights, target, N, dt,
             X_guess = np.hstack([X_opt[:, 1:], X_opt[:, -1:]])
             U_guess = np.hstack([U_opt[:, 1:], U_opt[:, -1:]])
 
-        if next_state[2] <= 0.0: # z <= 0.0
+        if next_state[2] <= 0.0:
             break
-        if next_state[6] <= real_params.dry_mass: # mass <= dry mass
+        if next_state[6] <= real_params.dry_mass:
             break
 
     return np.array(times), np.array(states), np.array(controls), iter_counts, solve_failed

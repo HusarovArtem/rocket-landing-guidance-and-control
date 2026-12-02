@@ -2,16 +2,10 @@ import numpy as np
 
 def clamp_control(control, params):
     """
-    Takes a RAW control command [thrust, alpha, beta] - which might come
-    from a sloppy hand-written test, a not-yet-trained controller, or an
-    optimizer that momentarily asked for something unrealistic - and
-    returns a NEW control vector that respectts the physical limits of
-    the engine and the steering mechanism:
-
-
-        thrust       -> clipped to [params.min_thrust, params.max_thrust]
-        alpha_rate   -> clipped to [-params.max_tilt_angle, +params.max_tilt_angle]
-        beta_rate    -> clipped to [-params.max_tilt_angle, +params.max_tilt_angle]
+    Clips a raw control command [thrust, alpha_rate, beta_rate] to the
+    vehicle's physical limits: thrust to [min_thrust, max_thrust],
+    alpha_rate/beta_rate to [-max_tilt_rate, +max_tilt_rate]. Protects
+    against unrealistic commands from a controller/optimizer/test.
     """
     thrust, alpha_rate, beta_rate = control
 
@@ -22,7 +16,14 @@ def clamp_control(control, params):
     return np.array([clamped_thrust, clamped_alpha_rate, clamped_beta_rate])
 
 def clamp_state_angles(state, params):
+    """
+    Clips the tilt angles stored in the state (indices 7, 8) to
+    [-max_tilt_angle, +max_tilt_angle]. Needed because alpha/beta are
+    now integrated forward over time (via alpha_rate/beta_rate in
+    dynamics()) and could otherwise drift past the gimbal's physical
+    range after many steps.
+    """
     state = np.array(state, dtype=float, copy=True)
-    state[7]= np.clip(state[7], -params.max_tilt_angle, params.max_tilt_angle)
-    state[8]= np.clip(state[8], -params.max_tilt_angle, params.max_tilt_angle)
+    state[7] = np.clip(state[7], -params.max_tilt_angle, params.max_tilt_angle)
+    state[8] = np.clip(state[8], -params.max_tilt_angle, params.max_tilt_angle)
     return state

@@ -1,8 +1,6 @@
-import numpy as np
-
 from experiments.runners import nominal_scenario, run_pid, run_mpc
 from rocket_landing.controllers.environment import Wind
-from rocket_landing.controllers.mpc import simulate_mpc, MpcWeights
+from rocket_landing.controllers.mpc import MpcWeights
 from rocket_landing.params import VehicleParams
 
 
