@@ -114,7 +114,7 @@ def plot_success_failure_map(results, r0_values, vz0_values, save_path="exprerim
     cmap = ListedColormap([CRITICAL, GOOD])
 
     fig, axes = plt.subplots(1, 3, figsize=(15, 5), sharey=True, facecolor="#fcfcfb")
-    for ax, key, title in ((axes[0], "pid", "PID"), (axes[1], "guidance", "Guidance (ZEM/ZEV)"), (axes[2], "mpc", "MPC (guided descent)")):
+    for ax, key, title in ((axes[0], "pid", "PID"), (axes[1], "mpc", "MPC (guided descent)"), (axes[2], "guidance", "Guidance (ZEM/ZEV)")):
         grid = np.array([[1.0 if results[key][(r0, vz0)]["ok"] else 0.0
                           for r0 in r0_values] for vz0 in vz0_values])
         ax.imshow(grid, cmap=cmap, vmin=0, vmax=1, aspect="auto", origin="lower")

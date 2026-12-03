@@ -172,7 +172,7 @@ def plot_mc_scatter(trials, save_path="experiment_e_scatter.png"):
     CRITICAL = "#d03b3b"
 
     fig, axes = plt.subplots(1, 3, figsize=(15, 5), sharey=True, facecolor="#fcfcfb")
-    for ax, key, title in ((axes[0], "pid", "PID"), (axes[1], "guidance", "Guidance (ZEM/ZEV)"), (axes[2], "mpc", "MPC (guided descent)")):
+    for ax, key, title in ((axes[0], "pid", "PID"), (axes[1], "mpc", "MPC (guided descent)"), (axes[2], "guidance", "Guidance (ZEM/ZEV)")):
         ok_key = f"{key}_ok"
         summary_key = f"{key}_summary"
         pos = [t[summary_key]["position_error_m"] for t in trials]
