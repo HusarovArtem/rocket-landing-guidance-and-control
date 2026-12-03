@@ -840,8 +840,42 @@ Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
 
 ## Faza F — Pisanie pracy i finisz
 
-- [ ] 51. Weryfikacja numeryczna (czułość na krok czasowy, audyt naruszeń
-      ograniczeń).
+- [x] 51. Weryfikacja numeryczna (czułość na krok czasowy, audyt naruszeń
+      ograniczeń) — **zweryfikowane w głównym kodzie**
+      (`src/rocket_landing/verification.py`,
+      `experiments/experiment_verification.py`, `check_step51.py`).
+      **Metoda:** ciąg i prędkość obrotu silnika są rekonstruowane
+      DOKŁADNIE (bez błędu przybliżenia) z samej historii stanu —
+      sterowanie jest utrzymywane stałe w obrębie jednego kroku RK4, a
+      równania na masę/kąty nie zależą od stanu, który napędzają, więc
+      RK4 integruje je dokładnie; potwierdzone przez porównanie z
+      prawdziwym, zalogowanym sterowaniem MPC (błąd rekonstrukcji
+      ~1e-7, czyli szum zmiennoprzecinkowy) — dzięki temu ten sam audyt
+      działa jednolicie dla PID, naprowadzania i MPC, mimo że tylko
+      `simulate_mpc()` zwraca własną historię sterowania.
+      **Audyt naruszeń ograniczeń** (3 scenariusze: nominalny,
+      $r_0=10$/$v_{z0}=-30$ — niedawno naprawiona "pułapka wisu", oraz
+      $r_0=200$/$v_{z0}=-80$ — najtrudniejszy znany narożnik; wszystkie
+      3 regulatory): **ZERO naruszeń** ciągu, prędkości obrotu, podłogi
+      masy, kąta wychylenia i wysokości we WSZYSTKICH 9 przebiegach —
+      niezależne potwierdzenie, że `clamp_control()`/
+      `clamp_state_angles()` działają poprawnie od końca do końca.
+      **Czułość na krok czasowy** (scenariusz nominalny, 3 wartości
+      $dt$ na regulator): naprowadzanie praktycznie niezależne od $dt$
+      (prędkość przyziemienia 0,22-0,22 m/s dla $dt\in\{0,025;
+      0,05;0,1\}$); PID dryfuje umiarkowanie (10,56-11,02 m/s); **MPC
+      jest realnie czułe na $dt$** — ponieważ $dt$ ustala też
+      dyskretyzację własnego horyzontu NLP (nie tylko krok integracji
+      rzeczywistej trajektorii), zagęszczenie z produkcyjnego 0,1 s do
+      0,05 s (ten sam ~24 s horyzont, $N$ przeskalowane) przesuwa
+      prędkość przyziemienia z 0,99 do **1,06 m/s — na scenariuszu
+      nominalnym, tuż ZA granicą miękkiego lądowania**, podczas gdy
+      rozrzedzenie do 0,2 s poprawia ją do 0,92 m/s. Dzisiejsze wyniki
+      MPC są związane z wybraną dyskretyzacją $dt=0,1$ s, nie są
+      rozwiązaniem zbieżnym względem $dt$ — odnotowane jako otwarte
+      ograniczenie do rozdziału 9.4/10.3, NIE naprawione tutaj (to
+      pytanie o ponowne dostrojenie, poza zakresem samej weryfikacji w
+      kroku 51).
 - [ ] 52. Rozdział: metodologia i model matematyczny.
 - [ ] 53. Rozdział: sformułowanie i implementacja MPC.
 - [ ] 54. Rozdział: eksperymenty i wyniki (tabele/wykresy z Fazy E).

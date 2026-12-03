@@ -38,7 +38,7 @@ It's deliberately **not** a 6-DoF, aerodynamically exact rocket simulator — se
 
 ## 📊 Progress
 
-**50 / 57 steps done — Phases A-E fully complete (including both Phase E stretch goals), starting Phase F (thesis writing).**
+**51 / 57 steps done — Phases A-E fully complete (including both Phase E stretch goals), Phase F (thesis writing) underway.**
 
 ```
 Phase A  Setup & housekeeping        ████████████████████ 8/8   ✅
@@ -46,7 +46,7 @@ Phase B  Physics & simulator         ██████████████�
 Phase C  Baseline PID controller     ████████████████████ 7/7   ✅
 Phase D  Transition to MPC (CasADi)  ████████████████████ 10/10 ✅
 Phase E  Experiments & robustness    ████████████████████ 11/11 ✅
-Phase F  Thesis writing & finish     ░░░░░░░░░░░░░░░░░░░░ 0/7   🔧 current
+Phase F  Thesis writing & finish     ███░░░░░░░░░░░░░░░░░ 1/7   🔧 current
 ```
 
 > Checkboxes below are the live source of truth for *what's actually been verified*, not just written — every item was manually run and checked before being ticked. Full step-by-step log with verification details: [`PROGRESS.md`](PROGRESS.md) (Polish, canonical) / [`PROGRESS.en.md`](PROGRESS.en.md) (English snapshot).
@@ -138,9 +138,9 @@ Phase F  Thesis writing & finish     ░░░░░░░░░░░░░░�
 </details>
 
 <details>
-<summary><b>⏳ Phase F — Thesis writing and finish</b> (0/7)</summary>
+<summary><b>🔧 Phase F — Thesis writing and finish</b> (1/7)</summary>
 
-- [ ] Numerical verification & constraint-violation audit
+- [x] Numerical verification & constraint-violation audit (`experiments/experiment_verification.py`, `check_step51.py`): an independent, post-hoc audit re-derives thrust and tilt-rate EXACTLY from the logged state trajectory alone (both are held constant across an RK4 step and the mass/angle ODEs don't depend on the state they drive, so RK4 integrates them with zero approximation error — confirmed by cross-checking against MPC's own real logged controls, reconstruction error ~1e-7, floating-point noise) — this means the same audit applies uniformly to PID/Guidance/MPC even though only MPC returns its raw control history. Ran across 3 scenarios (nominal, the just-fixed `r0=10,vz0=-30` hover-trap point, the known-hardest `r0=200,vz0=-80` corner) × all 3 controllers: **zero violations of thrust, tilt-rate, mass-floor, tilt-angle, or altitude bounds anywhere** — independent confirmation that `clamp_control()`/`clamp_state_angles()` are correctly enforced end-to-end. Timestep sensitivity (nominal scenario, 3 step sizes per controller): Guidance is essentially dt-invariant (touchdown speed 0.22-0.22 m/s across dt=0.025-0.1); PID drifts mildly (10.56-11.02 m/s); **MPC is genuinely dt-sensitive** — since `dt` also sets the NLP's own horizon discretization (not just real-trajectory integration), refining it from the production 0.1s to 0.05s (same ~24s horizon, held fixed by scaling N) shifts touchdown speed from 0.99 to **1.06 m/s — marginally failing the soft-landing bar on the nominal scenario**, while coarsening to 0.2s improves it to 0.92 m/s. Today's results are tied to the chosen dt=0.1 discretization, not a dt-converged solution — flagged as an open limitation for the thesis, not fixed here (that's a re-tuning question, outside step 51's verification-only scope).
 - [ ] Methodology & mathematical model chapter
 - [ ] MPC formulation & implementation chapter
 - [ ] Experiments & results chapter
