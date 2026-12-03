@@ -876,8 +876,51 @@ Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
       ograniczenie do rozdziału 9.4/10.3, NIE naprawione tutaj (to
       pytanie o ponowne dostrojenie, poza zakresem samej weryfikacji w
       kroku 51).
-- [ ] 52. Rozdział: metodologia i model matematyczny.
-- [ ] 53. Rozdział: sformułowanie i implementacja MPC.
+- [x] 52. Rozdział: metodologia i model matematyczny — **treść już
+      napisana wcześniej** (`thesis/docx/rozdzial_03_model.md` §3.1-3.5,
+      `rozdzial_07_metodyka.md` §7.1-7.4, przy pisaniu rozdziałów 3/4 i
+      7 w trakcie Faz C/E); ten krok to końcowy AUDYT zgodności z
+      aktualnym kodem, nie pisanie od nowa. Znaleziono i naprawiono
+      realną niezgodność: §3.3 (tabela wartości liczbowych modelu)
+      cytowała `m_dry = 22000 kg`, `T_max = 400000 N`,
+      `rate_max = 0{,}5 rad/s` — wartości sprzed kroków 46/48/50.
+      Aktualny `params.py` ma `dry_mass=20000`, `max_thrust=650000`,
+      `max_tilt_rate=1.0` (potwierdzone odczytem pliku). Poprawiono
+      §3.3 na aktualne wartości wraz z uzasadnieniem każdej zmiany
+      (rezerwa paliwa krok 48, ciąg vs. najtrudniejszy narożnik Monte
+      Carlo krok 46, sztywność NLP blisko przyziemienia krok 50).
+      Rozdział 7 (metodyka) sprawdzony — bez niezgodności, kryterium
+      7/16 w §7.1 nadal aktualne po naprawie "pułapki wisu" (p. krok
+      dodatkowy 2026-12-03).
+- [x] 53. Rozdział: sformułowanie i implementacja MPC — **treść już
+      napisana wcześniej** (`rozdzial_06_mpc.md` §6.1-6.14, Fazy D/E);
+      ten krok to audyt zgodności z `controllers/mpc.py`, nie pisanie od
+      nowa (ten sam wzorzec co krok 52). Znaleziono i naprawiono TRZY
+      realne niezgodności:
+      1. §6.5-6.6 opisywały stan 7-elementowy i kąty `alpha`/`beta` jako
+         STEROWANIA (macierz `7×(N+1)`) — poprawne dla Fazy D (kroki
+         30-39), ale nieaktualne od kroku 50 (stan 9-elementowy,
+         `9×(N+1)`, kąty jako stan, sterowanie przez `alpha_rate`/
+         `beta_rate`). Dodano notę w statusie rozdziału wskazującą
+         wprost, które podrozdziały opisują formę PRZED krokiem 50 (ta
+         sama konwencja co nota w rozdziale 3.1) — nie przepisano samych
+         §6.5-6.6, żeby nie zatrzeć historii rozwoju.
+      2. Wzór funkcji celu w §6.4 cytował nieistniejącą wagę `Pf`
+         (odrębną dla prędkości terminalnej) — kod (`terminal_cost()`)
+         używa JEDNEJ wagi `Qf` dla pozycji i prędkości razem. Wzorowi
+         brakowało też członu `Qzem` (koszt ZEM/ZEV, dodany w sesji
+         2026-12-02, domyślnie 0). Poprawiono wzór i opis wag.
+      3. **Najważniejsze znalezisko:** §6.11 opisywało ograniczenie
+         końcowe `||r_N-r_pad||²<=eps_r²`/`||v_N||²<=eps_v²` jako w 100%
+         twarde (`opti.subject_to(...)`, "nie jako składnik kosztu") —
+         kod pokazuje, że jest ono w rzeczywistości ZŁAGODZONE zmienną
+         swobody (`slack_r`/`slack_v >= 0`, dodane do ograniczenia jako
+         `<= eps² + slack`, z dużą karą `slack_penalty=100000` w
+         koszcie) — solver sięga po `slack>0` właśnie wtedy, gdy ścisły
+         próg jest naprawdę niewykonalny, zamiast zgłosić `INFEASIBLE`
+         bez żadnego rozwiązania. To wyjaśnia częściowo wzór "twardego
+         niedolotu" z §6.14 (prędkość przyziemienia 1,01-1,46 m/s, tuż
+         ZA progiem) — dodano precyzujący akapit w §6.11.
 - [ ] 54. Rozdział: eksperymenty i wyniki (tabele/wykresy z Fazy E).
 - [ ] 55. Rozdział: wnioski i ograniczenia + finalny `README.md` z instrukcją
       odtworzenia.

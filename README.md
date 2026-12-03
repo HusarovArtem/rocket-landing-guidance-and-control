@@ -2,7 +2,7 @@
 
 # 🚀 rocket-landing-guidance-and-control
 
-### Autonomous Rocket Landing: PID, Analytic Guidance, and MPC
+### Autonomous Rocket Landing: PID, MPC and Analytic Guidance
 
 *A 3D returning-first-stage simulator and three controllers — classic PID, a closed-form analytic guidance law, and MPC — compared statistically (grid + Monte Carlo), built from scratch, one tested step at a time.*
 
@@ -38,7 +38,7 @@ It's deliberately **not** a 6-DoF, aerodynamically exact rocket simulator — se
 
 ## 📊 Progress
 
-**51 / 57 steps done — Phases A-E fully complete (including both Phase E stretch goals), Phase F (thesis writing) underway.**
+**53 / 57 steps done — Phases A-E fully complete (including both Phase E stretch goals), Phase F (thesis writing) underway.**
 
 ```
 Phase A  Setup & housekeeping        ████████████████████ 8/8   ✅
@@ -46,7 +46,7 @@ Phase B  Physics & simulator         ██████████████�
 Phase C  Baseline PID controller     ████████████████████ 7/7   ✅
 Phase D  Transition to MPC (CasADi)  ████████████████████ 10/10 ✅
 Phase E  Experiments & robustness    ████████████████████ 11/11 ✅
-Phase F  Thesis writing & finish     ███░░░░░░░░░░░░░░░░░ 1/7   🔧 current
+Phase F  Thesis writing & finish     ████████░░░░░░░░░░░░ 3/7   🔧 current
 ```
 
 > Checkboxes below are the live source of truth for *what's actually been verified*, not just written — every item was manually run and checked before being ticked. Full step-by-step log with verification details: [`PROGRESS.md`](PROGRESS.md) (Polish, canonical) / [`PROGRESS.en.md`](PROGRESS.en.md) (English snapshot).
@@ -138,11 +138,11 @@ Phase F  Thesis writing & finish     ███░░░░░░░░░░░�
 </details>
 
 <details>
-<summary><b>🔧 Phase F — Thesis writing and finish</b> (1/7)</summary>
+<summary><b>🔧 Phase F — Thesis writing and finish</b> (3/7)</summary>
 
 - [x] Numerical verification & constraint-violation audit (`experiments/experiment_verification.py`, `check_step51.py`): an independent, post-hoc audit re-derives thrust and tilt-rate EXACTLY from the logged state trajectory alone (both are held constant across an RK4 step and the mass/angle ODEs don't depend on the state they drive, so RK4 integrates them with zero approximation error — confirmed by cross-checking against MPC's own real logged controls, reconstruction error ~1e-7, floating-point noise) — this means the same audit applies uniformly to PID/Guidance/MPC even though only MPC returns its raw control history. Ran across 3 scenarios (nominal, the just-fixed `r0=10,vz0=-30` hover-trap point, the known-hardest `r0=200,vz0=-80` corner) × all 3 controllers: **zero violations of thrust, tilt-rate, mass-floor, tilt-angle, or altitude bounds anywhere** — independent confirmation that `clamp_control()`/`clamp_state_angles()` are correctly enforced end-to-end. Timestep sensitivity (nominal scenario, 3 step sizes per controller): Guidance is essentially dt-invariant (touchdown speed 0.22-0.22 m/s across dt=0.025-0.1); PID drifts mildly (10.56-11.02 m/s); **MPC is genuinely dt-sensitive** — since `dt` also sets the NLP's own horizon discretization (not just real-trajectory integration), refining it from the production 0.1s to 0.05s (same ~24s horizon, held fixed by scaling N) shifts touchdown speed from 0.99 to **1.06 m/s — marginally failing the soft-landing bar on the nominal scenario**, while coarsening to 0.2s improves it to 0.92 m/s. Today's results are tied to the chosen dt=0.1 discretization, not a dt-converged solution — flagged as an open limitation for the thesis, not fixed here (that's a re-tuning question, outside step 51's verification-only scope).
-- [ ] Methodology & mathematical model chapter
-- [ ] MPC formulation & implementation chapter
+- [x] Methodology & mathematical model chapter: content already existed (`thesis/docx/rozdzial_03_model.md` §3.1-3.5, `rozdzial_07_metodyka.md` §7.1-7.4, written during Phases C/E) — this step was a final consistency audit against the current code, not a from-scratch write. Found and fixed a real staleness bug: §3.3's numeric-values table still cited `dry_mass=22000`, `max_thrust=400000`, `max_tilt_rate=0.5` from before steps 46/48/50's parameter changes. Corrected to the current `params.py` values (`dry_mass=20000`, `max_thrust=650000`, `max_tilt_rate=1.0`) with the rationale for each change (step 48's fuel reserve, step 46's thrust bump for the worst Monte Carlo corner, step 50's NLP-stiffness fix). Chapter 7 (methodology) checked clean — no stale numbers, its §7.1 7/16 criterion is still accurate after the "hover trap" fix.
+- [x] MPC formulation & implementation chapter: same "audit, not rewrite" pattern as step 52 — found and fixed 3 real drifts between `rozdzial_06_mpc.md` and the current `controllers/mpc.py`. (1) §6.5-6.6 described the pre-step-50, 7-element state with angles as direct controls (`7×(N+1)` state matrix) — correct history for Phase D, but superseded since step 50 (9-element state, `9×(N+1)`, angles as state driven by rate controls); added a chapter-status note flagging exactly which subsections describe the old shape, without rewriting the historical narrative itself. (2) The cost-function formula in §6.4 cited a nonexistent `Pf` weight (terminal velocity actually shares `Qf` with position) and omitted the `Qzem` term added in the 2026-12-02 session — fixed both. (3) **Biggest find:** §6.11 described the terminal soft-landing constraint as 100% hard (`opti.subject_to`, "not a cost term") — the actual code relaxes it with a non-negative slack variable (`<= eps² + slack`, heavily penalized via `slack_penalty=1e5`) specifically so the solver returns its best attempt instead of `INFEASIBLE` when a tight landing is genuinely impossible. This slack mechanism partly explains the "hard near-miss" failure pattern documented in §6.14 (touchdown speeds 1.01-1.46 m/s, just past the bar) — added a precise clarifying paragraph in §6.11.
 - [ ] Experiments & results chapter
 - [ ] Conclusions, limitations & final README
 - [ ] Presentation + demo recording + English technical report
