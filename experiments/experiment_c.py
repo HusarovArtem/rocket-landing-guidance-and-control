@@ -1,6 +1,9 @@
-from experiments.runners import nominal_scenario, run_pid, run_mpc
+from experiments.runners import nominal_scenario, run_pid, run_guidance, run_mpc
 from rocket_landing.controllers.mpc import MpcWeights
 from rocket_landing.params import VehicleParams
+
+# Same production MPC call shape as experiment_a.py - see its comment.
+_MPC_KWARGS = dict(N=240, dt=0.1, shrink_horizon_to=10, eps_r=2.0, eps_v=0.15)
 
 def scenario_with_initial_error(vz_error=0.0, mass_error=0.0):
     """
@@ -31,19 +34,23 @@ def experiment_c_initial_error():
 
     _, _, pid_nominal = run_pid(state0, params)
     _, _, pid_error = run_pid(state0_error, params)
-    _, _, mpc_nominal = run_mpc(state0, params, weights)
-    _, _, mpc_error = run_mpc(state0_error, params, weights)
+    _, _, guidance_nominal = run_guidance(state0, params)
+    _, _, guidance_error = run_guidance(state0_error, params)
+    _, _, mpc_nominal = run_mpc(state0, params, weights, **_MPC_KWARGS)
+    _, _, mpc_error = run_mpc(state0_error, params, weights, **_MPC_KWARGS)
 
-    print(f"{'Metric':<28}{'PID (nominal)':>16}{'PID (error)':>16}"
-          f"{'MPC (nominal)':>16}{'MPC (error)':>14}")
+    print(f"{'Metric':<24}{'PID (nom.)':>13}{'PID (err.)':>13}"
+          f"{'Guid. (nom.)':>14}{'Guid. (err.)':>14}"
+          f"{'MPC (nom.)':>13}{'MPC (err.)':>13}")
 
     for key, label in (("position_error_m", "Position error [m]"),
                        ("touchdown_speed_mps", "Touchdown speed [m/s"),
                        ("fuel_used_kg", "Fuel used [kg]")):
-        print(f"{label:<28}{pid_nominal[key]:>16.2f}{pid_error[key]:>16.2f}"
-              f"{mpc_nominal[key]:>16.2f}{mpc_error[key]:>16.2f}")
+        print(f"{label:<24}{pid_nominal[key]:>13.2f}{pid_error[key]:>13.2f}"
+              f"{guidance_nominal[key]:>14.2f}{guidance_error[key]:>14.2f}"
+              f"{mpc_nominal[key]:>13.2f}{mpc_error[key]:>13.2f}")
 
-    return pid_nominal, pid_error, mpc_nominal, mpc_error
+    return pid_nominal, pid_error, guidance_nominal, guidance_error, mpc_nominal, mpc_error
 
 def experiment_c_model_mismatch():
     """
@@ -68,13 +75,14 @@ def experiment_c_model_mismatch():
     state0 = nominal_scenario()
 
     _, _, pid_real = run_pid(state0, real_params)
-    _, _, mpc_mismatch = run_mpc(state0, model_params, weights, real_params=real_params)
+    _, _, guidance_real = run_guidance(state0, real_params)
+    _, _, mpc_mismatch = run_mpc(state0, model_params, weights, real_params=real_params, **_MPC_KWARGS)
 
-    print(f"{'Metric':<28}{'PID (real engine)':>20}{'MPC (model mismatch)':>22}")
+    print(f"{'Metric':<28}{'PID (real engine)':>20}{'Guidance (real engine)':>24}{'MPC (model mismatch)':>22}")
 
     for key, label in (("position_error_m", "Position error [m]"),
                        ("touchdown_speed_mps", "Touchdown speed [m/s"),
                        ("fuel_used_kg", "Fuel used [kg]")):
-        print(f"{label:<28}{pid_real[key]:>20.2f}{mpc_mismatch[key]:>22.2f}")
+        print(f"{label:<28}{pid_real[key]:>20.2f}{guidance_real[key]:>24.2f}{mpc_mismatch[key]:>22.2f}")
 
-    return pid_real, mpc_mismatch
+    return pid_real, guidance_real, mpc_mismatch

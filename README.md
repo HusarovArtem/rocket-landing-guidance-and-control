@@ -8,7 +8,7 @@
 
 ![status](https://img.shields.io/badge/status-in%20progress-yellow)
 ![phase](https://img.shields.io/badge/phase-F%20%7C%20thesis%20writing-blue)
-![progress](https://img.shields.io/badge/progress-50%2F57%20steps-orange)
+![progress](https://img.shields.io/badge/progress-53%2F57%20steps-orange)
 ![python](https://img.shields.io/badge/python-3.14-3776AB)
 ![solver](https://img.shields.io/badge/NLP-CasADi%20%2B%20IPOPT-informational)
 
