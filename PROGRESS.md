@@ -998,7 +998,27 @@ Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
       ~95 min, resztę sekundy/minuty) plus nota o
       `ProcessPoolExecutor`/`max_workers` dla maszyn z mniej niż ~10
       rdzeniami.
-- [ ] 56. Prezentacja, nagranie demo, krótki raport techniczny po angielsku
-      (portfolio).
-- [ ] 57. Próba obrony: pytania o niezbieżność MPC, niewystarczający ciąg,
-      weryfikację modelu, kompromis dokładność/czas obliczeń.
+- [ ] 56. Przygotowanie do części ustnej egzaminu dyplomowego dotyczącej
+      pracy (trzecie pytanie egzaminacyjne) — **korekta zakresu
+      (sesja 2026-12-03)**: egzamin dyplomowy jest w 100% USTNY
+      (`procedura_dyplomowania_na_kierunkach_studiow_prowadzonych_na_
+      wzmit.pdf`, część II §3) — 3 pytania: dwa losowane z ogólnej
+      listy zagadnień z całego toku studiów, trzecie dotyczy pracy
+      dyplomowej; w całym dokumencie NIE występuje żaden wymóg
+      prezentacji, slajdów ani nagrania demo (jedyne wystąpienie słowa
+      "prezentacja" dotyczy wykresów/tabel WEWNĄTRZ samej pracy, nie
+      ustnej prezentacji). Pierwotny zakres tego kroku (slajdy, nagranie
+      demo, raport po angielsku) był błędnym pomieszaniem wymogu
+      formalnego z materiałem portfolio na CV/LinkedIn — **nie jest
+      wymagany do obrony**, odłożony jako osobna, jawnie opcjonalna
+      aktywność poza krokami 56/57. Nowy zakres kroku 56: przygotować
+      się merytorycznie do odpowiedzi na trzecie (tematyczne) pytanie —
+      streszczenie całej pracy ustnie, swobodne poruszanie się po
+      liczbach z rozdziałów 8-10 bez notatek.
+- [ ] 57. Próba obrony: pytania o niezbieżność MPC względem kroku
+      czasowego (§9.3/9.4b), niewystarczający ciąg na dalekich/szybkich
+      narożnikach siatki (§8.2/9.2), weryfikację modelu (§9.3), i
+      kompromis dokładność/odporność/czas obliczeń między trzema
+      regulatorami (§9.1/9.2/10.1) — ustne pytania i odpowiedzi, bez
+      żadnych materiałów pomocniczych (slajdów) wymaganych do ich
+      zadania czy oceny.
