@@ -975,8 +975,29 @@ Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
          MPC) — główny argument liczbowy rozdziału 9 na rzecz
          regulatora naprowadzania jako najbardziej odpornego z trzech
          podejść.
-- [ ] 55. Rozdział: wnioski i ograniczenia + finalny `README.md` z instrukcją
-      odtworzenia.
+- [x] 55. Rozdział: wnioski i ograniczenia + finalny `README.md` z instrukcją
+      odtworzenia — sesja 2026-12-03. Dopisano brakujące podrozdziały
+      rozdziału 9/10 (`rozdzial_08_09_10_dodatki_szkielet.md`), wszystkie
+      jako synteza już wcześniej zweryfikowanych wyników (bez nowych
+      przebiegów): §9.1 (porównanie trzech regulatorów na scenariuszu
+      nominalnym), §9.2 (synteza odporności z siatki/zakłóceń/Monte
+      Carlo — kluczowe zdanie: sukces MPC na scenariuszu nominalnym nie
+      przenosi się na żadne z trzech pojedynczych zakłóceń z §8.3),
+      §9.4 (sześć punktów ograniczeń: model fizyczny, niezbieżność
+      $dt$ dla MPC, złagodzenie ograniczenia końcowego solverem,
+      rozmiar próby Monte Carlo, koszt obliczeniowy MPC — mediana
+      2301 s/próbę, parametry edukacyjne pojazdu), rozdział 10 w
+      całości (10.1 odpowiedź na pytanie badawcze z rozdziału 1.2:
+      Naprowadzanie > MPC > PID pod względem odporności, z udokumentowanym
+      kosztem każdego podejścia; 10.2 sześciopunktowy wkład pracy;
+      10.3 sześć konkretnych rozszerzeń). `README.md`'s sekcja
+      "Running it" rozbudowana z jednej komendy pytest do pełnej
+      tabeli poleceń odtwarzających każdy eksperyment z rozdziału 8
+      (`python -c "from experiments.X import Y; Y()"` dla każdego,
+      z orientacyjnym czasem wykonania — grid ~60 min, Monte Carlo
+      ~95 min, resztę sekundy/minuty) plus nota o
+      `ProcessPoolExecutor`/`max_workers` dla maszyn z mniej niż ~10
+      rdzeniami.
 - [ ] 56. Prezentacja, nagranie demo, krótki raport techniczny po angielsku
       (portfolio).
 - [ ] 57. Próba obrony: pytania o niezbieżność MPC, niewystarczający ciąg,

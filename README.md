@@ -8,7 +8,7 @@
 
 ![status](https://img.shields.io/badge/status-in%20progress-yellow)
 ![phase](https://img.shields.io/badge/phase-F%20%7C%20thesis%20writing-blue)
-![progress](https://img.shields.io/badge/progress-54%2F57%20steps-orange)
+![progress](https://img.shields.io/badge/progress-55%2F57%20steps-orange)
 ![python](https://img.shields.io/badge/python-3.14-3776AB)
 ![solver](https://img.shields.io/badge/NLP-CasADi%20%2B%20IPOPT-informational)
 
@@ -38,7 +38,7 @@ It's deliberately **not** a 6-DoF, aerodynamically exact rocket simulator — se
 
 ## 📊 Progress
 
-**54 / 57 steps done — Phases A-E fully complete (including both Phase E stretch goals), Phase F (thesis writing) underway.**
+**55 / 57 steps done — Phases A-E fully complete (including both Phase E stretch goals), Phase F (thesis writing) underway.**
 
 ```
 Phase A  Setup & housekeeping        ████████████████████ 8/8   ✅
@@ -46,7 +46,7 @@ Phase B  Physics & simulator         ██████████████�
 Phase C  Baseline PID controller     ████████████████████ 7/7   ✅
 Phase D  Transition to MPC (CasADi)  ████████████████████ 10/10 ✅
 Phase E  Experiments & robustness    ████████████████████ 11/11 ✅
-Phase F  Thesis writing & finish     ███████████░░░░░░░░░ 4/7   🔧 current
+Phase F  Thesis writing & finish     ██████████████░░░░░░ 5/7   🔧 current
 ```
 
 > Checkboxes below are the live source of truth for *what's actually been verified*, not just written — every item was manually run and checked before being ticked. Full step-by-step log with verification details: [`PROGRESS.md`](PROGRESS.md) (Polish, canonical) / [`PROGRESS.en.md`](PROGRESS.en.md) (English snapshot).
@@ -138,13 +138,13 @@ Phase F  Thesis writing & finish     ███████████░░░�
 </details>
 
 <details>
-<summary><b>🔧 Phase F — Thesis writing and finish</b> (4/7)</summary>
+<summary><b>🔧 Phase F — Thesis writing and finish</b> (5/7)</summary>
 
 - [x] Numerical verification & constraint-violation audit (`experiments/experiment_verification.py`, `check_step51.py`): an independent, post-hoc audit re-derives thrust and tilt-rate EXACTLY from the logged state trajectory alone (both are held constant across an RK4 step and the mass/angle ODEs don't depend on the state they drive, so RK4 integrates them with zero approximation error — confirmed by cross-checking against MPC's own real logged controls, reconstruction error ~1e-7, floating-point noise) — this means the same audit applies uniformly to PID/Guidance/MPC even though only MPC returns its raw control history. Ran across 3 scenarios (nominal, the just-fixed `r0=10,vz0=-30` hover-trap point, the known-hardest `r0=200,vz0=-80` corner) × all 3 controllers: **zero violations of thrust, tilt-rate, mass-floor, tilt-angle, or altitude bounds anywhere** — independent confirmation that `clamp_control()`/`clamp_state_angles()` are correctly enforced end-to-end. Timestep sensitivity (nominal scenario, 3 step sizes per controller): Guidance is essentially dt-invariant (touchdown speed 0.22-0.22 m/s across dt=0.025-0.1); PID drifts mildly (10.56-11.02 m/s); **MPC is genuinely dt-sensitive** — since `dt` also sets the NLP's own horizon discretization (not just real-trajectory integration), refining it from the production 0.1s to 0.05s (same ~24s horizon, held fixed by scaling N) shifts touchdown speed from 0.99 to **1.06 m/s — marginally failing the soft-landing bar on the nominal scenario**, while coarsening to 0.2s improves it to 0.92 m/s. Today's results are tied to the chosen dt=0.1 discretization, not a dt-converged solution — flagged as an open limitation for the thesis, not fixed here (that's a re-tuning question, outside step 51's verification-only scope).
 - [x] Methodology & mathematical model chapter: content already existed (`thesis/docx/rozdzial_03_model.md` §3.1-3.5, `rozdzial_07_metodyka.md` §7.1-7.4, written during Phases C/E) — this step was a final consistency audit against the current code, not a from-scratch write. Found and fixed a real staleness bug: §3.3's numeric-values table still cited `dry_mass=22000`, `max_thrust=400000`, `max_tilt_rate=0.5` from before steps 46/48/50's parameter changes. Corrected to the current `params.py` values (`dry_mass=20000`, `max_thrust=650000`, `max_tilt_rate=1.0`) with the rationale for each change (step 48's fuel reserve, step 46's thrust bump for the worst Monte Carlo corner, step 50's NLP-stiffness fix). Chapter 7 (methodology) checked clean — no stale numbers, its §7.1 7/16 criterion is still accurate after the "hover trap" fix.
 - [x] MPC formulation & implementation chapter: same "audit, not rewrite" pattern as step 52 — found and fixed 3 real drifts between `rozdzial_06_mpc.md` and the current `controllers/mpc.py`. (1) §6.5-6.6 described the pre-step-50, 7-element state with angles as direct controls (`7×(N+1)` state matrix) — correct history for Phase D, but superseded since step 50 (9-element state, `9×(N+1)`, angles as state driven by rate controls); added a chapter-status note flagging exactly which subsections describe the old shape, without rewriting the historical narrative itself. (2) The cost-function formula in §6.4 cited a nonexistent `Pf` weight (terminal velocity actually shares `Qf` with position) and omitted the `Qzem` term added in the 2026-12-02 session — fixed both. (3) **Biggest find:** §6.11 described the terminal soft-landing constraint as 100% hard (`opti.subject_to`, "not a cost term") — the actual code relaxes it with a non-negative slack variable (`<= eps² + slack`, heavily penalized via `slack_penalty=1e5`) specifically so the solver returns its best attempt instead of `INFEASIBLE` when a tight landing is genuinely impossible. This slack mechanism partly explains the "hard near-miss" failure pattern documented in §6.14 (touchdown speeds 1.01-1.46 m/s, just past the bar) — added a precise clarifying paragraph in §6.11.
 - [x] Experiments & results chapter — same "audit, not rewrite" pattern as steps 52/53, refreshed under the current config (`max_thrust=650000`, `Qv=4.0`, Isp planning margin 0.85). Two real bugs found and fixed: (1) a panel-order inconsistency in `experiment_b.py::plot_success_failure_map()` and `experiment_e.py::plot_mc_scatter()` (was PID-Guidance-MPC, didn't match the "worst→best" PID→MPC→Guidance narrative used everywhere else) — fixed, and both figures (`expreriment_b_map.png`, `experiment_e_scatter.png`) regenerated from a full from-scratch rerun (grid: 3593s/16 points; Monte Carlo: 5720s/20 trials) with identical pass/fail numbers to the prior run (PID 0/16 & 0/20, Guidance 16/16 & 20/20, MPC 7/16 & 8/20) — only the panel order changed, confirming no regression; (2) the step-48 fuel-exhaustion-hover artifact (previously ~45% of MPC's Monte Carlo failures) is now fully gone (`fails=0/20` everywhere) following the Isp margin + `Qv=4.0` fixes from the 2026-12-02/03 iterations. Added three new "hero" 3D visualizations (`experiments/experiment_f_trajectories.py`): a 3-panel PID/MPC/Guidance 3D comparison, a height-vs-time overlay, and a 6-trajectory Guidance "fan" colored by initial lateral offset — fixed, non-cycled per-controller palette (PID `#257de0`, MPC `#f47230`, Guidance `#00b894`) used consistently with the grid/scatter plots. Headline finding highlighted in the refreshed chapter: **MPC passes the §7.1 bar on the nominal scenario by a hair** (0.994 m/s, 0.006 m/s margin) **but fails it under every single disturbance tested** (wind, initial-condition error, model mismatch — touchdown speed 0.99→1.22/1.34/1.01 m/s), while **Guidance stays robust in all of them** (≤0.27 m/s touchdown everywhere), at the cost of the highest fuel use (3093 kg vs. PID's 1772 kg / MPC's 1928 kg) — the central robustness argument for chapter 9. Full details: [`rozdzial_08_09_10_dodatki_szkielet.md`](thesis/docx/rozdzial_08_09_10_dodatki_szkielet.md) §8.1/§8.2/§8.3/§8.5.
-- [ ] Conclusions, limitations & final README
+- [x] Conclusions, limitations & final README — filled in the remaining chapter 9/10 subsections (`rozdzial_08_09_10_dodatki_szkielet.md`) as a synthesis of already-verified results, no new experiment runs needed: §9.1 (three-way nominal-scenario comparison), §9.2 (robustness synthesis across the grid/disturbances/Monte Carlo — the key sentence: MPC's nominal "pass" does not carry over to any of the three individually-tested disturbances in §8.3), §9.4 (six limitation points: physical model scope, MPC's non-converged dt, the solver's slack-relaxed terminal constraint, Monte Carlo sample size, MPC's compute cost — 2301s median per trial, and the vehicle's educational/example parameters), and the full chapter 10 (10.1 answers the research question from ch.1.2: Guidance > MPC > PID on robustness, each with a documented cost; 10.2 six-point contribution list; 10.3 six concrete extensions). Also rewrote README's "Running it" section from a single pytest line into a full reproduction table — one command per chapter-8 experiment (`python -c "from experiments.X import Y; Y()"`), with measured runtimes (grid ~60 min, Monte Carlo ~95 min, the rest seconds-to-minutes) and a note on `ProcessPoolExecutor`/`max_workers` for machines with fewer than ~10 cores.
 - [ ] Presentation + demo recording + English technical report
 - [ ] Defense rehearsal
 
@@ -201,10 +201,48 @@ Full rationale: [`docs/assumptions.md`](docs/assumptions.md) ([English](docs/ass
 
 ## ▶️ Running it
 
+### Setup
+
 ```bash
+python -m venv .venv
 source .venv/bin/activate
+pip install -e .
+```
+
+### Unit tests (seconds)
+
+```bash
 pytest tests/ -v
 ```
+
+### Reproducing the thesis results (chapter 8)
+
+Experiment entry points are plain functions in `experiments/`, run via
+`python -c "from experiments.<module> import <function>; <function>()"`
+(not `python experiments/<module>.py` directly — that breaks the
+`experiments`-package-relative imports with a `ModuleNotFoundError`).
+Each one prints the exact numbers quoted in the corresponding chapter-8
+subsection and, where noted, saves a PNG into the repo root (move it into
+`scripts/steps/` to match the committed copies). All runs below use the
+production MPC config (`N=240, dt=0.1, shrink_horizon_to=10, eps_r=2.0,
+eps_v=0.15`, `Qv=4.0`, Isp planning margin 0.85) baked into each script.
+
+| Command | Reproduces | Runtime |
+| --- | --- | --- |
+| `python -c "from experiments.experiment_a import experiment_a; experiment_a()"` | §8.1 nominal scenario, PID/Guidance/MPC table | seconds |
+| `python -c "from experiments.experiment_a import experiment_a_wind; experiment_a_wind()"` | §8.3 constant-crosswind disturbance | seconds |
+| `python -c "from experiments.experiment_c import experiment_c_initial_error; experiment_c_initial_error()"` | §8.3 initial-condition error | seconds |
+| `python -c "from experiments.experiment_c import experiment_c_model_mismatch; experiment_c_model_mismatch()"` | §8.3 engine model mismatch (thrust/Isp ×0.9) | seconds |
+| `python -c "from experiments.experiment_f import experiment_f_drag; experiment_f_drag()"` | §8.6 aerodynamic drag (stretch goal) | seconds |
+| `python -m experiments.experiment_f_trajectories` | §8.1 figures — 3-way 3D comparison, height-vs-time overlay, Guidance trajectory fan (`experiment_f_three_way_3d.png`, `experiment_f_three_way_height.png`, `experiment_f_guidance_fan.png`) | ~1 min |
+| `python -c "from experiments.experiment_b import experiment_b_grid_map; experiment_b_grid_map()"` | §8.2 4×4 initial-condition grid + `expreriment_b_map.png` (parallelized, one process per grid point) | ~60 min |
+| `python -c "from experiments.experiment_e import experiment_e_monte_carlo; experiment_e_monte_carlo()"` | §8.5 20-trial Monte Carlo (seed=48) + `experiment_e_scatter.png` (parallelized, one process per trial) | ~95 min |
+| `python -m experiments.experiment_verification` | §9.3 exact constraint-violation audit + timestep-sensitivity sweep | a few minutes |
+
+The grid and Monte Carlo runs default to `os.cpu_count()` worker processes
+(`ProcessPoolExecutor`) — on a machine with fewer than ~10 cores, pass
+`max_workers=` explicitly or expect a longer wall time than the figures
+above (measured on a 10-core machine).
 
 (Plotting scripts under `scripts/` are run individually, e.g. `python scripts/plot_profile.py`, and open a Matplotlib window.)
 
