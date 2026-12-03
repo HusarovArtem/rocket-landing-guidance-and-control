@@ -921,7 +921,60 @@ Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
          bez żadnego rozwiązania. To wyjaśnia częściowo wzór "twardego
          niedolotu" z §6.14 (prędkość przyziemienia 1,01-1,46 m/s, tuż
          ZA progiem) — dodano precyzujący akapit w §6.11.
-- [ ] 54. Rozdział: eksperymenty i wyniki (tabele/wykresy z Fazy E).
+- [x] 54. Rozdział: eksperymenty i wyniki (tabele/wykresy z Fazy E) —
+      pełny audyt + odświeżenie rozdziału 8
+      (`rozdzial_08_09_10_dodatki_szkielet.md`) w sesji 2026-12-03,
+      ten sam wzorzec audytu co kroki 52/53 (treść już napisana
+      wcześniej w Fazach D/E, krok 54 to weryfikacja + aktualizacja
+      pod obecną konfigurację `max_thrust=650000`, `Qv=4,0`, margines
+      Isp 0,85, nie pisanie od nowa).
+
+      Znaleziska i naprawy:
+      1. **Artefakt wyczerpania paliwa w Monte Carlo (§8.5) zniknął
+         całkowicie.** Pierwotny przebieg (sprzed poprawek z rozdziałów
+         6.12-6.14) miał `fails≈9-10/20` (pętla "wisu" przy
+         `isp_frac<1,0`); świeży przebieg z aktualnym kodem ma
+         `fails=0/20` we WSZYSTKICH próbach. Korelacja
+         `isp_frac<1,0 → porażka` osłabła z deterministycznej
+         (12/12 w starym przebiegu) do 8/13 — rzeczywistym czynnikiem
+         jest teraz róg "duże r0 + duże |vz0|", zgodny z wzorem z
+         siatki (§8.2), nie niezgodność silnika per se.
+      2. **Błąd kolejności paneli** w `experiment_b.py::
+         plot_success_failure_map()` i `experiment_e.py::
+         plot_mc_scatter()` — kolejność PID-Naprowadzanie-MPC nie
+         zgadzała się z narracją "od najsłabszego do najlepszego"
+         (PID→MPC→Naprowadzanie) użytą we wszystkich tabelach tekstu.
+         Naprawiono, oba wykresy (`expreriment_b_map.png`,
+         `experiment_e_scatter.png`) odświeżone pełnym przebiegiem od
+         zera (siatka: 3593 s ≈ 60 min, 16 punktów; Monte Carlo:
+         5720 s ≈ 95 min, 20 prób) i zweryfikowane wizualnie —
+         wyniki liczbowe identyczne z poprzednim przebiegiem
+         (PID 0/16 i 0/20, Naprowadzanie 16/16 i 20/20, MPC 7/16 i
+         8/20), zmieniła się tylko kolejność paneli.
+      3. Dodano trzy nowe wykresy "showy" (inspirowane referencyjnymi
+         wizualizacjami 3D) w nowym module
+         `experiments/experiment_f_trajectories.py`:
+         `experiment_f_three_way_3d.png` (PID/MPC/Naprowadzanie, 3
+         panele 3D, scenariusz nominalny), `experiment_f_three_way_
+         height.png` (wysokość vs. czas, nałożone), oraz
+         `experiment_f_guidance_fan.png` ("wachlarz" 6 trajektorii
+         Naprowadzania z różnych punktów siatki §8.2, kolor sekwencyjny
+         `viridis` kodujący `r0`). Stały konwent kolorów na całą pracę:
+         PID `#257de0`, MPC `#f47230`, Naprowadzanie `#00b894`
+         (skala kategoryczna, nie cyklowana).
+      4. §8.1 (scenariusz nominalny), §8.3 (wiatr/błąd IC/niezgodność
+         modelu) i §8.5 (Monte Carlo) uzupełnione świeżymi tabelami
+         trójstronnymi (sesja 2026-12-03) i wnioskami — kluczowe:
+         **MPC przechodzi próg §7.1 na scenariuszu nominalnym "o
+         włos"** (0,994 m/s, margines 0,006 m/s), ale **zawala próg
+         pod KAŻDYM z trzech testowanych zakłóceń** (wiatr: 0,99→
+         1,22 m/s; błąd IC: 0,99→1,34 m/s; niezgodność modelu:
+         1,01 m/s), podczas gdy **Naprowadzanie zostaje odporne w
+         każdym przypadku** (przyziemienie ≤0,27 m/s), kosztem
+         wyższego zużycia paliwa (3093 kg vs. 1772 kg PID / 1928 kg
+         MPC) — główny argument liczbowy rozdziału 9 na rzecz
+         regulatora naprowadzania jako najbardziej odpornego z trzech
+         podejść.
 - [ ] 55. Rozdział: wnioski i ograniczenia + finalny `README.md` z instrukcją
       odtworzenia.
 - [ ] 56. Prezentacja, nagranie demo, krótki raport techniczny po angielsku
