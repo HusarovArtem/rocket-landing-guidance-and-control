@@ -5,7 +5,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import matplotlib.pyplot as plt
 import numpy as np
 
-from experiments.runners import run_mpc, run_pid
+from experiments.runners import run_guidance, run_mpc, run_pid
 from rocket_landing.controllers.mpc import MpcWeights
 from rocket_landing.params import VehicleParams
 
@@ -37,12 +37,12 @@ def _meets_soft_landing_bar(summary):
 
 def _run_one_trial(i, inputs):
     """
-    Runs one trial's PID + MPC flight, fully self-contained (builds its
-    own VehicleParams()/MpcWeights() rather than receiving them from the
-    caller). Has to be a top-level function, not a closure, so
-    ProcessPoolExecutor can send it to a separate worker process - each
-    worker starts with a clean interpreter/CasADi/IPOPT instead of one
-    that already solved several other trials.
+    Runs one trial's PID + Guidance + MPC flight, fully self-contained
+    (builds its own VehicleParams()/MpcWeights() rather than receiving
+    them from the caller). Has to be a top-level function, not a
+    closure, so ProcessPoolExecutor can send it to a separate worker
+    process - each worker starts with a clean interpreter/CasADi/IPOPT
+    instead of one that already solved several other trials.
     """
     model_params = VehicleParams()
     weights = MpcWeights()
@@ -58,9 +58,11 @@ def _run_one_trial(i, inputs):
     real_params.max_thrust = thrust_frac * model_params.max_thrust
     real_params.isp = isp_frac * model_params.isp
 
-    # PID has no engine model to be wrong about - it just flies on the
-    # real (possibly mismatched) engine directly.
+    # PID and Guidance both have no internal engine model to be wrong
+    # about - they just fly on the real (possibly mismatched) engine
+    # directly, same pattern as each other.
     _, _, pid_summary = run_pid(state0, real_params)
+    _, _, guidance_summary = run_guidance(state0, real_params)
 
     t0 = time.perf_counter()
     _, _, mpc_summary = run_mpc(
@@ -82,6 +84,7 @@ def _run_one_trial(i, inputs):
     return dict(
         trial=i, inputs=inputs,
         pid_ok=_meets_soft_landing_bar(pid_summary), pid_summary=pid_summary,
+        guidance_ok=_meets_soft_landing_bar(guidance_summary), guidance_summary=guidance_summary,
         mpc_ok=_meets_soft_landing_bar(mpc_summary), mpc_summary=mpc_summary,
         mpc_time_s=mpc_time_s
     )
@@ -112,13 +115,17 @@ def run_monte_carlo_trials(n_trials=N_TRIALS, seed=SEED, max_workers=None):
             trials[i] = trial
 
             inputs = trial["inputs"]
-            pid_summary, mpc_summary = trial["pid_summary"], trial["mpc_summary"]
+            pid_summary = trial["pid_summary"]
+            guidance_summary = trial["guidance_summary"]
+            mpc_summary = trial["mpc_summary"]
 
             print("trial %2d | r0=%6.1f vz0=%6.1f thrust=%.2fx isp=%.2fx | "
                   "PID ok=%-5s pos=%7.2f touch=%6.2f | "
+                  "Guid ok=%-5s pos=%7.3f touch=%6.3f | "
                   "MPC ok=%-5s pos=%7.3f touch=%6.3f fails=%d (%.1fs)" % (
                       i, inputs["r0"], inputs["vz0"], inputs["thrust_frac"], inputs["isp_frac"],
                       trial["pid_ok"], pid_summary["position_error_m"], pid_summary["touchdown_speed_mps"],
+                      trial["guidance_ok"], guidance_summary["position_error_m"], guidance_summary["touchdown_speed_mps"],
                       trial["mpc_ok"], mpc_summary["position_error_m"], mpc_summary["touchdown_speed_mps"],
                       mpc_summary["solver_failures"], trial["mpc_time_s"]))
 
@@ -128,6 +135,7 @@ def print_mc_stats(trials):
     """Prints the thesis-table numbers: success rate, and median/p95/max of error, speed, and compute time."""
     n = len(trials)
     pid_ok_count = sum(t["pid_ok"] for t in trials)
+    guidance_ok_count = sum(t["guidance_ok"] for t in trials)
     mpc_ok_count = sum(t["mpc_ok"] for t in trials)
 
     mpc_pos = np.array([t["mpc_summary"]["position_error_m"] for t in trials])
@@ -137,18 +145,22 @@ def print_mc_stats(trials):
     pid_pos = np.array([t["pid_summary"]["position_error_m"] for t in trials])
     pid_touch = np.array([t["pid_summary"]["touchdown_speed_mps"] for t in trials])
 
+    guidance_pos = np.array([t["guidance_summary"]["position_error_m"] for t in trials])
+    guidance_touch = np.array([t["guidance_summary"]["touchdown_speed_mps"] for t in trials])
+
     print("\n=== Monte Carlo summary (%d trials, seed=%d) ===" % (n, SEED))
     print("PID success rate: %d/%d (%.0f%%)" % (pid_ok_count, n, 100 * pid_ok_count / n))
+    print("Guidance success rate: %d/%d (%.0f%%)" % (guidance_ok_count, n, 100 * guidance_ok_count / n))
     print("MPC success rate: %d/%d (%.0f%%)" % (mpc_ok_count, n, 100 * mpc_ok_count / n))
     print()
-    print("%-28s %10s %10s" % ("Metric", "PID", "MPC"))
-    print("%-28s %10.2f %10.2f" % ("Position error, median [m]", np.median(pid_pos), np.median(mpc_pos)))
-    print("%-28s %10.2f %10.2f" % ("Position error, p95 [m]", np.percentile(pid_pos, 95), np.percentile(mpc_pos, 95)))
-    print("%-28s %10.2f %10.2f" % ("Touchdown speed, median [m/s]", np.median(pid_touch), np.median(mpc_touch)))
-    print("%-28s %10.2f %10.2f" % ("Touchdown speed, p95 [m/s]", np.percentile(pid_touch, 95), np.percentile(mpc_touch, 95)))
-    print("%-28s %10s %10.1f" % ("MPC compute time, median [s]", "n/a", np.median(mpc_time)))
-    print("%-28s %10s %10.1f" % ("MPC compute time, p95 [s]", "n/a", np.percentile(mpc_time, 95)))
-    print("%-28s %10s %10.1f" % ("MPC compute time, max [s]", "n/a", np.max(mpc_time)))
+    print("%-28s %10s %10s %10s" % ("Metric", "PID", "Guidance", "MPC"))
+    print("%-28s %10.2f %10.2f %10.2f" % ("Position error, median [m]", np.median(pid_pos), np.median(guidance_pos), np.median(mpc_pos)))
+    print("%-28s %10.2f %10.2f %10.2f" % ("Position error, p95 [m]", np.percentile(pid_pos, 95), np.percentile(guidance_pos, 95), np.percentile(mpc_pos, 95)))
+    print("%-28s %10.2f %10.2f %10.2f" % ("Touchdown speed, median [m/s]", np.median(pid_touch), np.median(guidance_touch), np.median(mpc_touch)))
+    print("%-28s %10.2f %10.2f %10.2f" % ("Touchdown speed, p95 [m/s]", np.percentile(pid_touch, 95), np.percentile(guidance_touch, 95), np.percentile(mpc_touch, 95)))
+    print("%-28s %10s %10s %10.1f" % ("MPC compute time, median [s]", "n/a", "n/a", np.median(mpc_time)))
+    print("%-28s %10s %10s %10.1f" % ("MPC compute time, p95 [s]", "n/a", "n/a", np.percentile(mpc_time, 95)))
+    print("%-28s %10s %10s %10.1f" % ("MPC compute time, max [s]", "n/a", "n/a", np.max(mpc_time)))
 
 def plot_mc_scatter(trials, save_path="experiment_e_scatter.png"):
     """
@@ -159,8 +171,8 @@ def plot_mc_scatter(trials, save_path="experiment_e_scatter.png"):
     GOOD = "#0ca30c"
     CRITICAL = "#d03b3b"
 
-    fig, axes = plt.subplots(1, 2, figsize=(11, 5), sharey=True, facecolor="#fcfcfb")
-    for ax, key, title in ((axes[0], "pid", "PID"), (axes[1], "mpc", "MPC (guided descent)")):
+    fig, axes = plt.subplots(1, 3, figsize=(15, 5), sharey=True, facecolor="#fcfcfb")
+    for ax, key, title in ((axes[0], "pid", "PID"), (axes[1], "guidance", "Guidance (ZEM/ZEV)"), (axes[2], "mpc", "MPC (guided descent)")):
         ok_key = f"{key}_ok"
         summary_key = f"{key}_summary"
         pos = [t[summary_key]["position_error_m"] for t in trials]

@@ -793,6 +793,51 @@ ziarno 48), nie tylko na scenariuszu nominalnym:
 
 Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
 
+### Dodatkowa iteracja (2026-12-03, poza numeracją kroków) — naprawa "pułapki wisu" bez rollbacku
+
+Trzecia dodatkowa iteracja, bezpośrednio kontynuująca poprzednią: naprawa
+nowo odkrytej "pułapki wisu" (vz0=-30) z poprzedniej iteracji, metodą
+celowanego eksperymentu zamiast powrotu (rollback) do starej konfiguracji
+ze step 46 (7/16, ale bez żadnej z późniejszych walidowanych poprawek:
+ograniczenia prędkości obrotu silnika, marginesu Isp, lepszego fallbacku).
+
+- **Diagnoza przez eliminację:** pełne porównanie parametrów step 46 → HEAD
+  wykazało, że `Qv` (waga kosztu błędu prędkości) 1,0→7,0 jest jedynym
+  zmienionym parametrem, który (a) ma realny wpływ na test siatki bez
+  niedopasowania silnika, i (b) zaostrza (nie rozluźnia) koszt - w
+  przeciwieństwie do `dry_mass`/`max_thrust`, które zostały rozluźnione.
+- **Eksperyment: przeszukanie Qv** (`experiments/experiment_qv_sweep.py`,
+  nowy skrypt) na 4 punktach vz0=-30 + scenariuszu nominalnym (strażnik
+  regresji - to właśnie on wymusił Qv=7,0). Wartości {1; 3; 4; 4,5; 5; 5,5;
+  6; 7}. Wynik nie jest monotoniczny (Qv=4,5 i 5,5 zawodzą na r0=10, ale
+  Qv=4,0 i 5,0 - sąsiednie wartości - nie), co wskazuje na niestabilność
+  solvera blisko granicy, nie gładką zależność.
+- **Wybrane Qv\*=4,0** (zamiast dawnego 7,0): naprawia 3 z 4 punktów
+  vz0=-30 z ZEREM niepowodzeń solvera na całym przeszukaniu, przy
+  zachowaniu scenariusza nominalnego (prędkość przyziemienia 0,994 m/s,
+  tuż pod granicą 1,0 m/s). Punkt r0=200,vz0=-30 pozostaje nienaprawiony
+  przy każdym testowanym Qv (1-7) - to najdalszy/najwolniejszy "narożnik",
+  ta sama kategoria co już znany, celowo nienaprawiony punkt
+  r0=200,vz0=-80.
+- **Pełna walidacja (siatka + Monte Carlo), nie tylko podzbiór:**
+  - Siatka (Eksperyment B): **5/16 → 7/16** (wyrównuje historyczny wynik ze
+    step 46, przy zachowaniu wszystkich późniejszych poprawek). Zyskano 3
+    punkty (r0=10/75/150, vz0=-30), ale utracono jeden: r0=75,vz0=-60
+    (prędkość przyziemienia 0,943→1,025 m/s - nowy, drobny "ledwo nie
+    zdążył" o tym samym charakterze jak reszta pułapki wisu, przesunięty
+    na inną prędkość opadania zamiast usunięty).
+  - Monte Carlo (Eksperyment E): **7/20 → 8/20 (35%→40%)** - ŚCISŁA
+    poprawa, żadna z 7 wcześniej zdanych prób nie została utracona, zyskano
+    1 nową (próba 15, r0≈97, vz0≈-31 - dokładnie ten sam "wolne opadanie"
+    przypadek).
+- **Wniosek:** zaakceptowano Qv=4,0 jako nową wartość domyślną w
+  `MpcWeights` - siatka wyrównuje najlepszy dotychczasowy wynik, Monte
+  Carlo bije dotychczasowy rekord bez żadnej regresji, jeden drobny nowy
+  "ledwo nie zdążył" na siatce uznano za akceptowalny koszt netto-pozytywnej
+  zmiany (nie maskowany, udokumentowany jawnie).
+
+Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
+
 ## Faza F — Pisanie pracy i finisz
 
 - [ ] 51. Weryfikacja numeryczna (czułość na krok czasowy, audyt naruszeń

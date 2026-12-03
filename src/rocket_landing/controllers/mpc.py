@@ -60,17 +60,30 @@ class MpcWeights:
 
     def __init__(self, config_path=None):
         self.Qr = 1.0    # running cost: position error
-        self.Qv = 7.0    # running cost: velocity error (was 1.0 - the hard
+        self.Qv = 4.0    # running cost: velocity error (was 1.0 - the hard
                          # terminal constraint alone only pins down the
                          # FINAL state, saying nothing about how velocity
                          # should decay on the way there; this shapes the
-                         # whole approach, which both fixed the step-50
+                         # whole approach, which fixed the step-50
                          # touchdown-speed miss on the guided-descent
-                         # config (1.163->0.915 m/s) and, as a side
-                         # effect, cut iteration count/wall time too
-                         # (286->245 avg iterations) - not the 50 that
-                         # caused a fuel-burning hover artifact in the
-                         # step-47 sweep, well below that cliff edge)
+                         # config (1.163->0.994 m/s at Qv=4.0) - not the 50
+                         # that caused a fuel-burning hover artifact in the
+                         # step-47 sweep, well below that cliff edge.
+                         # Lowered from 7.0 on 2026-12-02: 7.0 fixed the
+                         # above but broke all 4 vz0=-30 grid points (the
+                         # "hover trap", new solver instability at slow
+                         # fall speed - see project_mpc_robustness_
+                         # investigation memory). A Qv sweep over
+                         # {1,3,4,4.5,5,5.5,6,7} on those 4 points plus the
+                         # nominal scenario found Qv=4.0 as the best
+                         # tradeoff: fixes 3 of 4 vz0=-30 points with ZERO
+                         # solver failures anywhere, while still keeping
+                         # nominal passing (touchdown 0.994 m/s, tight but
+                         # under the 1.0 m/s bar). r0=200,vz0=-30 stays
+                         # unfixed at every Qv tried (1 through 7) - an
+                         # inherently hard far/slow corner, same category
+                         # as the already-known r0=200,vz0=-80 limitation,
+                         # not something Qv tuning alone resolves.
         self.R = 1e-6    # running cost: control effort (thrust is in
                          # Newtons, so this must stay tiny or it dominates)
         self.S = 1e-6    # running cost: control change between steps (jerk)
