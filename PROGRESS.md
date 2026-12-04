@@ -11,7 +11,7 @@
 > po angielsku do ręcznego przepisania do właściwego pliku projektu. Po przepisaniu
 > i odpaleniu, zgłaszasz wynik, a ja odhaczam krok i podaję następny.
 
-**AKTUALNY KROK: 51 (oba stretch goals Fazy E — 49 i 50 — zrobione; start Fazy F, pisanie pracy)**
+**AKTUALNY KROK: 56 (kroki 51-55 zrobione — Faza F w toku; polerowanie pracy + parytet Guidance + usuwanie narracji "dziennika iteracji" + testy/wykresy zlecone do `CODE_TO_BE_REWRITTEN.py`)**
 
 ## Faza A — Setup i porządki
 
@@ -200,7 +200,7 @@ w Fazie D/E)
       Zweryfikowane (`scripts/steps/check_step35.py`, scenariusz x=100,y=50,
       z=500,vz=-50, N=30, dt=0.1): IPOPT znajduje rozwiązanie optymalne,
       wszystkie ograniczenia (ciąg, kąty, wysokość, masa) respektowane ✓.
-      Ważna obserwacja (opisana też w `thesis/rozdzial_06_mpc.md`, p. 6.4):
+      Ważna obserwacja (opisana też w `thesis/rozdzial_07_mpc.md`, p. 7.4):
       przy domyślnych, nieskalibrowanych wagach (`Qr=Qv=1`) regulator NIE
       hamuje (`vz` -50→-63 m/s) — kwadrat błędu pozycji (dziesiątki tysięcy)
       dominuje nad kwadratem błędu prędkości (tysiące), więc funkcja kosztu
@@ -253,7 +253,7 @@ w Fazie D/E)
       prędkości zaczyna przeważać) — ale ZA PÓŹNO, stąd zderzenie i
       niewykonalność solvera pod koniec. Potwierdza (teraz na całym
       locie, nie tylko podglądzie) konieczność kalibracji wag w kroku 47
-      — opisane też w `thesis/docx/rozdzial_06_mpc.md` §6.10.
+      — opisane też w `thesis/docx/rozdzial_07_mpc.md` §7.10.
 
 *Punkt kontrolny Fazy D: MPC samodzielnie prowadzi rakietę do lądowania w
 scenariuszu nominalnym — lądowanie jest NIEUDANE/NIEMIĘKKIE do czasu
@@ -370,7 +370,7 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       zamknięte loty. Cały przebieg zajął ~7379 s (~123 min, ~2 h) —
       zgodnie z wcześniejszym oszacowaniem "godziny, nie minuty".
 
-      **Wynik PID: 0/16 (0%) spełnia próg §7.1.** PID NIE SPEŁNIA
+      **Wynik PID: 0/16 (0%) spełnia próg §8.1.** PID NIE SPEŁNIA
       kryterium miękkiego lądowania w ANI JEDNYM z 16 testowanych
       warunków początkowych — prędkość przyziemienia zawsze znacznie
       przekracza próg 1 m/s (od 4,59 do 52,86 m/s), niezależnie od
@@ -380,7 +380,7 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       ale prędkość przyziemienia (prawdziwy wskaźnik bezpieczeństwa) i
       tak dyskwalifikuje ten punkt (22,97 m/s).
 
-      **Wynik MPC: 7/16 (44%) spełnia próg §7.1** — sukces SILNIE
+      **Wynik MPC: 7/16 (44%) spełnia próg §8.1** — sukces SILNIE
       SKONCENTROWANY blisko lądowiska: wszystkie 4 punkty przy r0=10 m
       spełniają próg niezależnie od prędkości opadania (-30 do -80 m/s).
       Przy r0=75 m sukces częściowy (2/4: -45 i -60 m/s; -30 m/s pada o
@@ -390,7 +390,7 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       (0/4), choć najwolniejszy przypadek jest bliski (błąd pozycji
       0,92 m w porządku, prędkość 1,30 m/s tuż nad progiem 1,0 m/s).
 
-      **Odpowiedź na otwarte pytanie z kroku 47/rozdziału 7.1: NIE** —
+      **Odpowiedź na otwarte pytanie z kroku 47/rozdziału 8.1: NIE** —
       konfiguracja `N_total=240`/`eps_v=0,15`, dobrana dla JEDNEGO
       scenariusza nominalnego (r0≈112 m, vz0=-50 m/s), NIE uogólnia się
       jednolicie na całą siatkę. Generalizuje się dobrze blisko
@@ -411,7 +411,7 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       zastosowany fallback, wynik mocno zdegradowany (34,13 m / 9,10 m/s).
 
       Pełna tabela wyników (wszystkie 16 punktów × 2 regulatory) w
-      `thesis/docx/rozdzial_08_09_10_dodatki_szkielet.md` §8.2, wykres
+      `thesis/docx/rozdzial_09_10_11_dodatki_szkielet.md` §9.2, wykres
       mapy sukces/porażka zapisany jako `experiment_b_map.png`.
 
       Drobna uwaga (nie blokująca): zapisany plik mapy ma literówkę w
@@ -438,14 +438,14 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       + horyzont ściągany, zamiast dalszego doboru wag):** wagi
       `MpcWeights()` NIEZMIENIONE względem placeholderów z kroku 32.
       Wynik na scenariuszu nominalnym (`check_step47_part2.py`): błąd
-      pozycji **0,7724 m** (próg §7.1: ≤2 m) ✓, prędkość przyziemienia
+      pozycji **0,7724 m** (próg §8.1: ≤2 m) ✓, prędkość przyziemienia
       **0,9526 m/s** (próg: ≤1 m/s) ✓, paliwo 1897,99 kg (budżet 3000 kg),
       **0 niepowodzeń solvera**. Pierwsza konfiguracja w całym projekcie
       (kroki 36-47) faktycznie spełniająca kryterium miękkiego lądowania
-      z rozdziału 7.1 - i jedyna bez ani jednego niepowodzenia solvera.
+      z rozdziału 8.1 - i jedyna bez ani jednego niepowodzenia solvera.
       Mechanizm (dlaczego same wagi nie wystarczały, dlaczego to
-      rozwiązuje problem) w pełni opisany w `thesis/docx/rozdzial_06_mpc.md`
-      §6.11 - dokładnie odpowiada ostrzeżeniu z `plan_original.md` §3.1
+      rozwiązuje problem) w pełni opisany w `thesis/docx/rozdzial_07_mpc.md`
+      §7.11 - dokładnie odpowiada ostrzeżeniu z `plan_original.md` §3.1
       (ok. linii 225-228) o konieczności twardych ograniczeń końcowych,
       nie tylko wag kosztu. Po drodze DWA błędy transkrypcji w
       `controllers/mpc.py`: (1) `ca.sumsqr(pos_err_N <= eps_r**2)` -
@@ -485,12 +485,12 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       kompromis (decyzja użytkownika). Całość zajęła **22 342,6 s
       (~6,21 h)**, zgodnie z poprawioną (nie pierwotną) oceną czasu.
 
-      **Wynik PID: 0/20 (0%) spełnia próg §7.1** — ponownie, jak w kroku
+      **Wynik PID: 0/20 (0%) spełnia próg §8.1** — ponownie, jak w kroku
       46, PID nigdy nie ląduje miękko, niezależnie od warunków. Mediana
       błędu pozycji 29,40 m (95. percentyl 99,28 m), mediana prędkości
       przyziemienia 23,61 m/s (95. percentyl 43,57 m/s).
 
-      **Wynik MPC: 3/20 (15%) spełnia próg §7.1** (próby 0, 10, 13 —
+      **Wynik MPC: 3/20 (15%) spełnia próg §8.1** (próby 0, 10, 13 —
       wszystkie albo bardzo blisko lądowiska, albo z KORZYSTNYM błędem
       silnika, czyli silnik w rzeczywistości silniejszy/wydajniejszy niż
       zakłada model MPC). Pozostałe 17/20 porażek rozkładają się na TRZY
@@ -521,7 +521,7 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
         duże `r0`, zgodnie z wzorcem z kroku 46.
       - **3/20 (15%) — czyste sukcesy** (próby 0, 10, 13).
 
-      **Wniosek (ważny dla rozdziału 8.5/9):** rozwiązanie strukturalne z
+      **Wniosek (ważny dla rozdziału 9.5/10):** rozwiązanie strukturalne z
       kroku 47 (twarde ograniczenie końcowe + ściągany horyzont) działa
       bardzo dobrze, gdy model MPC zgadza się z rzeczywistością (krok 46,
       0 artefaktów na 16 prób), ale jest SPECYFICZNIE podatne na
@@ -532,7 +532,7 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       Statystyki czasu obliczeń MPC: mediana 973,2 s, 95. percentyl
       1741,1 s, maksimum 1921,1 s (próba 8). Pełne dane i wykres
       rozrzutu (`experiment_e_scatter.png`) w
-      `thesis/docx/rozdzial_08_09_10_dodatki_szkielet.md` §8.5.
+      `thesis/docx/rozdzial_09_10_11_dodatki_szkielet.md` §9.5.
 
       **Uzupełnienie (2026-11-30) — artefakt wyczerpania paliwa
       POTWIERDZONY jako rzeczywiste, odporne ograniczenie, nie błąd
@@ -591,7 +591,7 @@ fallback → wykresy) działa od startu do końca bez błędów.* ✅ ZALICZONY
       (`N=240, dt=0,1, shrink_horizon_to=10, eps_r=2,0, eps_v=0,15`),
       wagi niezmienione, scenariusz nominalny.
 
-      **Wynik: MPC z oporem powietrza WCIĄŻ spełnia próg §7.1** — błąd
+      **Wynik: MPC z oporem powietrza WCIĄŻ spełnia próg §8.1** — błąd
       pozycji ≈0,91 m (vs 0,77 m bez oporu, próg ≤2 m) ✓, prędkość
       przyziemienia ≈0,82 m/s (vs 0,95 m/s bez oporu — LEPIEJ, próg
       ≤1 m/s) ✓. Mechanizm: opór powietrza zawsze przeciwdziała
@@ -744,7 +744,8 @@ wywołaną prośbą o znacznie lepsze wyniki PID/MPC do celów obrony pracy:
   wykorzystania narzędzi SI).
 
 Szczegóły techniczne i pełne wyniki: `thesis/docx/rozdzial_05_pid.md`
-(p. 5.6-5.7), `thesis/docx/rozdzial_06_mpc.md` (p. 6.12).
+(p. 5.6), `thesis/docx/rozdzial_06_naprowadzanie.md` (p. 6.3),
+`thesis/docx/rozdzial_07_mpc.md` (p. 7.12).
 
 ### Dodatkowa iteracja (2026-12-02, poza numeracją kroków) — odporność MPC
 
@@ -873,13 +874,13 @@ Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
       rozrzedzenie do 0,2 s poprawia ją do 0,92 m/s. Dzisiejsze wyniki
       MPC są związane z wybraną dyskretyzacją $dt=0,1$ s, nie są
       rozwiązaniem zbieżnym względem $dt$ — odnotowane jako otwarte
-      ograniczenie do rozdziału 9.4/10.3, NIE naprawione tutaj (to
+      ograniczenie do rozdziału 10.4/11.3, NIE naprawione tutaj (to
       pytanie o ponowne dostrojenie, poza zakresem samej weryfikacji w
       kroku 51).
 - [x] 52. Rozdział: metodologia i model matematyczny — **treść już
       napisana wcześniej** (`thesis/docx/rozdzial_03_model.md` §3.1-3.5,
-      `rozdzial_07_metodyka.md` §7.1-7.4, przy pisaniu rozdziałów 3/4 i
-      7 w trakcie Faz C/E); ten krok to końcowy AUDYT zgodności z
+      `rozdzial_08_metodyka.md` §8.1-8.4, przy pisaniu rozdziałów 3/4 i
+      8 w trakcie Faz C/E); ten krok to końcowy AUDYT zgodności z
       aktualnym kodem, nie pisanie od nowa. Znaleziono i naprawiono
       realną niezgodność: §3.3 (tabela wartości liczbowych modelu)
       cytowała `m_dry = 22000 kg`, `T_max = 400000 N`,
@@ -889,28 +890,28 @@ Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
       §3.3 na aktualne wartości wraz z uzasadnieniem każdej zmiany
       (rezerwa paliwa krok 48, ciąg vs. najtrudniejszy narożnik Monte
       Carlo krok 46, sztywność NLP blisko przyziemienia krok 50).
-      Rozdział 7 (metodyka) sprawdzony — bez niezgodności, kryterium
-      7/16 w §7.1 nadal aktualne po naprawie "pułapki wisu" (p. krok
+      Rozdział 8 (metodyka) sprawdzony — bez niezgodności, kryterium
+      7/16 w §8.1 nadal aktualne po naprawie "pułapki wisu" (p. krok
       dodatkowy 2026-12-03).
 - [x] 53. Rozdział: sformułowanie i implementacja MPC — **treść już
-      napisana wcześniej** (`rozdzial_06_mpc.md` §6.1-6.14, Fazy D/E);
+      napisana wcześniej** (`rozdzial_07_mpc.md` §7.1-7.14, Fazy D/E);
       ten krok to audyt zgodności z `controllers/mpc.py`, nie pisanie od
       nowa (ten sam wzorzec co krok 52). Znaleziono i naprawiono TRZY
       realne niezgodności:
-      1. §6.5-6.6 opisywały stan 7-elementowy i kąty `alpha`/`beta` jako
+      1. §7.5-7.6 opisywały stan 7-elementowy i kąty `alpha`/`beta` jako
          STEROWANIA (macierz `7×(N+1)`) — poprawne dla Fazy D (kroki
          30-39), ale nieaktualne od kroku 50 (stan 9-elementowy,
          `9×(N+1)`, kąty jako stan, sterowanie przez `alpha_rate`/
          `beta_rate`). Dodano notę w statusie rozdziału wskazującą
          wprost, które podrozdziały opisują formę PRZED krokiem 50 (ta
          sama konwencja co nota w rozdziale 3.1) — nie przepisano samych
-         §6.5-6.6, żeby nie zatrzeć historii rozwoju.
-      2. Wzór funkcji celu w §6.4 cytował nieistniejącą wagę `Pf`
+         §7.5-7.6, żeby nie zatrzeć historii rozwoju.
+      2. Wzór funkcji celu w §7.4 cytował nieistniejącą wagę `Pf`
          (odrębną dla prędkości terminalnej) — kod (`terminal_cost()`)
          używa JEDNEJ wagi `Qf` dla pozycji i prędkości razem. Wzorowi
          brakowało też członu `Qzem` (koszt ZEM/ZEV, dodany w sesji
          2026-12-02, domyślnie 0). Poprawiono wzór i opis wag.
-      3. **Najważniejsze znalezisko:** §6.11 opisywało ograniczenie
+      3. **Najważniejsze znalezisko:** §7.11 opisywało ograniczenie
          końcowe `||r_N-r_pad||²<=eps_r²`/`||v_N||²<=eps_v²` jako w 100%
          twarde (`opti.subject_to(...)`, "nie jako składnik kosztu") —
          kod pokazuje, że jest ono w rzeczywistości ZŁAGODZONE zmienną
@@ -919,26 +920,26 @@ Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
          koszcie) — solver sięga po `slack>0` właśnie wtedy, gdy ścisły
          próg jest naprawdę niewykonalny, zamiast zgłosić `INFEASIBLE`
          bez żadnego rozwiązania. To wyjaśnia częściowo wzór "twardego
-         niedolotu" z §6.14 (prędkość przyziemienia 1,01-1,46 m/s, tuż
-         ZA progiem) — dodano precyzujący akapit w §6.11.
+         niedolotu" z §7.14 (prędkość przyziemienia 1,01-1,46 m/s, tuż
+         ZA progiem) — dodano precyzujący akapit w §7.11.
 - [x] 54. Rozdział: eksperymenty i wyniki (tabele/wykresy z Fazy E) —
-      pełny audyt + odświeżenie rozdziału 8
-      (`rozdzial_08_09_10_dodatki_szkielet.md`) w sesji 2026-12-03,
+      pełny audyt + odświeżenie rozdziału 9
+      (`rozdzial_09_10_11_dodatki_szkielet.md`) w sesji 2026-12-03,
       ten sam wzorzec audytu co kroki 52/53 (treść już napisana
       wcześniej w Fazach D/E, krok 54 to weryfikacja + aktualizacja
       pod obecną konfigurację `max_thrust=650000`, `Qv=4,0`, margines
       Isp 0,85, nie pisanie od nowa).
 
       Znaleziska i naprawy:
-      1. **Artefakt wyczerpania paliwa w Monte Carlo (§8.5) zniknął
+      1. **Artefakt wyczerpania paliwa w Monte Carlo (§9.5) zniknął
          całkowicie.** Pierwotny przebieg (sprzed poprawek z rozdziałów
-         6.12-6.14) miał `fails≈9-10/20` (pętla "wisu" przy
+         7.12-7.14) miał `fails≈9-10/20` (pętla "wisu" przy
          `isp_frac<1,0`); świeży przebieg z aktualnym kodem ma
          `fails=0/20` we WSZYSTKICH próbach. Korelacja
          `isp_frac<1,0 → porażka` osłabła z deterministycznej
          (12/12 w starym przebiegu) do 8/13 — rzeczywistym czynnikiem
          jest teraz róg "duże r0 + duże |vz0|", zgodny z wzorem z
-         siatki (§8.2), nie niezgodność silnika per se.
+         siatki (§9.2), nie niezgodność silnika per se.
       2. **Błąd kolejności paneli** w `experiment_b.py::
          plot_success_failure_map()` i `experiment_e.py::
          plot_mc_scatter()` — kolejność PID-Naprowadzanie-MPC nie
@@ -958,47 +959,109 @@ Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
          panele 3D, scenariusz nominalny), `experiment_f_three_way_
          height.png` (wysokość vs. czas, nałożone), oraz
          `experiment_f_guidance_fan.png` ("wachlarz" 6 trajektorii
-         Naprowadzania z różnych punktów siatki §8.2, kolor sekwencyjny
+         Naprowadzania z różnych punktów siatki §9.2, kolor sekwencyjny
          `viridis` kodujący `r0`). Stały konwent kolorów na całą pracę:
          PID `#257de0`, MPC `#f47230`, Naprowadzanie `#00b894`
          (skala kategoryczna, nie cyklowana).
-      4. §8.1 (scenariusz nominalny), §8.3 (wiatr/błąd IC/niezgodność
-         modelu) i §8.5 (Monte Carlo) uzupełnione świeżymi tabelami
+      4. §9.1 (scenariusz nominalny), §9.3 (wiatr/błąd IC/niezgodność
+         modelu) i §9.5 (Monte Carlo) uzupełnione świeżymi tabelami
          trójstronnymi (sesja 2026-12-03) i wnioskami — kluczowe:
-         **MPC przechodzi próg §7.1 na scenariuszu nominalnym "o
+         **MPC przechodzi próg §8.1 na scenariuszu nominalnym "o
          włos"** (0,994 m/s, margines 0,006 m/s), ale **zawala próg
          pod KAŻDYM z trzech testowanych zakłóceń** (wiatr: 0,99→
          1,22 m/s; błąd IC: 0,99→1,34 m/s; niezgodność modelu:
          1,01 m/s), podczas gdy **Naprowadzanie zostaje odporne w
          każdym przypadku** (przyziemienie ≤0,27 m/s), kosztem
          wyższego zużycia paliwa (3093 kg vs. 1772 kg PID / 1928 kg
-         MPC) — główny argument liczbowy rozdziału 9 na rzecz
+         MPC) — główny argument liczbowy rozdziału 10 na rzecz
          regulatora naprowadzania jako najbardziej odpornego z trzech
          podejść.
 - [x] 55. Rozdział: wnioski i ograniczenia + finalny `README.md` z instrukcją
       odtworzenia — sesja 2026-12-03. Dopisano brakujące podrozdziały
-      rozdziału 9/10 (`rozdzial_08_09_10_dodatki_szkielet.md`), wszystkie
+      rozdziału 10/11 (`rozdzial_09_10_11_dodatki_szkielet.md`), wszystkie
       jako synteza już wcześniej zweryfikowanych wyników (bez nowych
-      przebiegów): §9.1 (porównanie trzech regulatorów na scenariuszu
-      nominalnym), §9.2 (synteza odporności z siatki/zakłóceń/Monte
+      przebiegów): §10.1 (porównanie trzech regulatorów na scenariuszu
+      nominalnym), §10.2 (synteza odporności z siatki/zakłóceń/Monte
       Carlo — kluczowe zdanie: sukces MPC na scenariuszu nominalnym nie
-      przenosi się na żadne z trzech pojedynczych zakłóceń z §8.3),
-      §9.4 (sześć punktów ograniczeń: model fizyczny, niezbieżność
+      przenosi się na żadne z trzech pojedynczych zakłóceń z §9.3),
+      §10.4 (sześć punktów ograniczeń: model fizyczny, niezbieżność
       $dt$ dla MPC, złagodzenie ograniczenia końcowego solverem,
       rozmiar próby Monte Carlo, koszt obliczeniowy MPC — mediana
-      2301 s/próbę, parametry edukacyjne pojazdu), rozdział 10 w
-      całości (10.1 odpowiedź na pytanie badawcze z rozdziału 1.2:
+      2301 s/próbę, parametry edukacyjne pojazdu), rozdział 11 w
+      całości (11.1 odpowiedź na pytanie badawcze z rozdziału 1.2:
       Naprowadzanie > MPC > PID pod względem odporności, z udokumentowanym
-      kosztem każdego podejścia; 10.2 sześciopunktowy wkład pracy;
-      10.3 sześć konkretnych rozszerzeń). `README.md`'s sekcja
+      kosztem każdego podejścia; 11.2 sześciopunktowy wkład pracy;
+      11.3 sześć konkretnych rozszerzeń). `README.md`'s sekcja
       "Running it" rozbudowana z jednej komendy pytest do pełnej
-      tabeli poleceń odtwarzających każdy eksperyment z rozdziału 8
+      tabeli poleceń odtwarzających każdy eksperyment z rozdziału 9
       (`python -c "from experiments.X import Y; Y()"` dla każdego,
       z orientacyjnym czasem wykonania — grid ~60 min, Monte Carlo
       ~95 min, resztę sekundy/minuty) plus nota o
       `ProcessPoolExecutor`/`max_workers` dla maszyn z mniej niż ~10
       rdzeniami.
-- [ ] 56. Przygotowanie do części ustnej egzaminu dyplomowego dotyczącej
+- [ ] 56. Polerowanie pracy dyplomowej po pierwszym czytaniu całości —
+      sesja 2026-12-04. **Zrobione:** (1) naprawiono rozstrzelone litery
+      w blokach kodu w `.docx` — przyczyna: styl "Source Code" w
+      `reference.docx` dziedziczył `jc="both"` (justowanie) przy
+      wyłączonym zawijaniu wierszy, co rozciągało odstępami między
+      literami każdą linię blokowaną poza ostatnią; naprawione przez
+      dodanie `<w:jc w:val="left"/>` we właściwym miejscu schematu OOXML
+      `w:pPr` (pierwsza próba w złym miejscu była po cichu ignorowana
+      przez pandoc przy przebudowie — pandoc re-serializuje dzieci
+      `pPr` we własnej kanonicznej kolejności). (2) potwierdzono (strona
+      11 §1.1 procedury uczelnianej), że tytuł pracy musi być w całości
+      wielkimi literami, bez cudzysłowu i bez kończącego punktu — bieżący
+      tytuł już to spełnia. (3) naprawiono numerację bibliografii, która
+      pokazywała "1." przy każdej pozycji (przyczyna: przeplot
+      numerowanej listy markdown z sąsiednimi akapitami powodował, że
+      pandoc/Word traktował każdą pozycję jako osobną listę, zaczynającą
+      numerację od nowa; naprawione przez usunięcie składni listy
+      markdown na rzecz literalnych pogrubionych znaczników `**[1]**`…
+      `**[9]**`). (4) poprawiono zgodność bibliografii z procedurą
+      uczelnianą (strona 12 §1.6: cytować tylko pozycje faktycznie
+      przywołane w tekście) — 4 z 10 pozycji nie były cytowane w żadnym
+      rozdziale, usunięte. (5) przegląd i poprawki wielkich liter użytych
+      do nieformalnego podkreślenia w środku zdań w całej pracy (zamiast
+      pogrubienia/kursywy). (6) regulator naprowadzania analitycznego
+      (Guidance) dostał własne miejsce, równe PID i MPC: rozdział 5
+      (dawniej "Regulator bazowy PID oraz naprowadzanie analityczne",
+      z Guidance jako podrozdział 5.7) rozbity na dwa osobne rozdziały —
+      5 = PID (bez zmian poza usunięciem §5.7), 6 = Naprowadzanie
+      analityczne (nowy plik `rozdzial_06_naprowadzanie.md`, §6.1-6.3) —
+      z przenumerowaniem 6(MPC)→7, 7(Metodyka)→8, 8/9/10→9/10/11 i
+      pełnym przeglądem/poprawką odwołań "rozdział N" w całej pracy
+      ORAZ w `README.md`/`docs/assumptions.md` (filename/§-referencje);
+      `README.md`'s architektura też poprawiona (`simulation.py`'s bullet
+      teraz explicte wymienia `simulate_guidance()`, zamiast chować go w
+      nawiasie przy `controllers/`). (7) przegląd pracy pod kątem
+      narracji w stylu "dziennika iteracji" i przepisanie na dopracowany
+      wynik końcowy — usunięto powtórzone "przed/po kalibracji" akapity
+      w rozdziale 9 (eksperymenty A/B/C), skrócono historię dwuetapowej
+      poprawki Monte Carlo (margines Isp + Qv=4.0) do jednego zdania z
+      finalnym wynikiem 8/20; rozdziały 7 (MPC) i 8 (metodyka) okazały
+      się już czyste (bez chronologii sesji) po wcześniejszym cięciu pod
+      limit długości. Wszystkie liczbowe wyniki i najważniejsze
+      metodologicznie odkrycia (przeuczenie PID, badanie odporności MPC)
+      zachowane. Finalny `praca_dyplomowa.docx` po wszystkich zmianach:
+      **98 404 znaków** (wymagany zakres uczelniany: 95 000-100 000).
+      **Zlecone do
+      ręcznego przepisania** (zgodnie z konwencją `CODE_TO_BE_REWRITTEN.py`):
+      rozszerzenie pokrycia testami jednostkowymi modułów bez testów
+      (`actuators.py`, `controllers/environment.py`, `controllers/mpc.py`,
+      `controllers/pid.py`, `metrics.py`, `reference.py`, `simulation.py`,
+      `verification.py`, plus brakujące przypadki w `dynamics.py`/
+      `params.py`) oraz cztery nowe wykresy podsumowujące (słupkowy
+      success-rate, rozrzut paliwo-vs-odporność, porównanie zakłóceń,
+      czas rozwiązywania NLP MPC per krok) w nowym
+      `experiments/experiment_g_summary_plots.py`. **Incydent procesowy:**
+      w trakcie tego kroku dwa subagenty w tle omyłkowo zapisały kod
+      bezpośrednio do repo (9 plików `tests/test_*.py`,
+      `experiments/experiment_summary_plots.py`, 3 pliki `.png`) — z
+      naruszeniem tej samej zasady scratchpada, którą już raz naprawiano
+      wcześniej w tym projekcie; wykryte i naprawione: subagenty
+      zatrzymane, pliki usunięte, specyfikacja pozostaje wyłącznie w
+      `CODE_TO_BE_REWRITTEN.py` do ręcznego przepisania.
+- [ ] 57. Przygotowanie do części ustnej egzaminu dyplomowego dotyczącej
       pracy (trzecie pytanie egzaminacyjne) — **korekta zakresu
       (sesja 2026-12-03)**: egzamin dyplomowy jest w 100% USTNY
       (`procedura_dyplomowania_na_kierunkach_studiow_prowadzonych_na_
@@ -1011,14 +1074,14 @@ Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
       demo, raport po angielsku) był błędnym pomieszaniem wymogu
       formalnego z materiałem portfolio na CV/LinkedIn — **nie jest
       wymagany do obrony**, odłożony jako osobna, jawnie opcjonalna
-      aktywność poza krokami 56/57. Nowy zakres kroku 56: przygotować
+      aktywność poza krokami 57/58. Nowy zakres kroku 57: przygotować
       się merytorycznie do odpowiedzi na trzecie (tematyczne) pytanie —
       streszczenie całej pracy ustnie, swobodne poruszanie się po
-      liczbach z rozdziałów 8-10 bez notatek.
-- [ ] 57. Próba obrony: pytania o niezbieżność MPC względem kroku
-      czasowego (§9.3/9.4b), niewystarczający ciąg na dalekich/szybkich
-      narożnikach siatki (§8.2/9.2), weryfikację modelu (§9.3), i
+      liczbach z rozdziałów 9-11 bez notatek.
+- [ ] 58. Próba obrony: pytania o niezbieżność MPC względem kroku
+      czasowego (§10.3/10.4b), niewystarczający ciąg na dalekich/szybkich
+      narożnikach siatki (§9.2/10.2), weryfikację modelu (§10.3), i
       kompromis dokładność/odporność/czas obliczeń między trzema
-      regulatorami (§9.1/9.2/10.1) — ustne pytania i odpowiedzi, bez
+      regulatorami (§10.1/10.2/11.1) — ustne pytania i odpowiedzi, bez
       żadnych materiałów pomocniczych (slajdów) wymaganych do ich
       zadania czy oceny.

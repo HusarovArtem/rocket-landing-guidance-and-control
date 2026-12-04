@@ -16,14 +16,14 @@ dt = 0.1
 
 print("--- Test 1: normal scenario, expect NO failures ---")
 state0_ok = np.array([100.0, 50.0, 500.0, 0.0, 0.0, -50.0, 25000.0])
-_, _, controls_ok, _, failed_ok, = simulate_mpc(
+_, _, controls_ok, _, failed_ok, _ = simulate_mpc(
     state0_ok, params, weights, target, N, dt, max_steps=5
 )
 print("solve_failed:", failed_ok)
 
 print("--- Test 2: infeasible-from-the-start scenario ---")
 state0_bad = np.array([0.0, 0.0, 5.0, 0.0, 0.0, -60.0, 25000.0])
-_, _, controls_bad, _, failed_bad, = simulate_mpc(
+_, _, controls_bad, _, failed_bad, _ = simulate_mpc(
     state0_bad, params, weights, target, N, dt, max_steps=3
 )
 print("solve_failed:", failed_bad)

@@ -30,3 +30,8 @@ dev = [
 [tool.setuptools.packages.find]
 # Our actual code lives in src/rocket_landing/, not in the repo root.
 where = ["src"]
+
+[tool.pytest.ini_options]
+markers = [
+    "slow: exercises a real CasADi/IPOPT NLP solve, slower than the rest of the suite",
+]

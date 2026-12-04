@@ -42,7 +42,7 @@ def _run_guidance_trajectory(state0, params, dt):
 def _run_mpc_trajectory(state0, params, dt, N, shrink_horizon_to):
     weights = MpcWeights()
     target = LandingTarget()
-    times, states, controls, _, _ = simulate_mpc(
+    times, states, controls, _, _, _ = simulate_mpc(
         state0, params, weights, target, N, dt,
         shrink_horizon_to=shrink_horizon_to, eps_r=2.0, eps_v=0.15
     )

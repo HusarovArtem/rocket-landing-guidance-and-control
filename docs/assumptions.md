@@ -66,7 +66,7 @@ parametryzacji, warto to sprawdzić testem).
   rozszerzenie wspomniane poniżej) został dodany, ale WYŁĄCZNIE do
   rzeczywistej fizyki symulatora (nigdy do modelu MPC) — celowo, by
   zbadać odporność regulatora na tę niezgodność modelu (p. rozdział
-  8.6 w `thesis/docx/rozdzial_08_09_10_dodatki_szkielet.md`). Sam ten
+  9.6 w `thesis/docx/rozdzial_09_10_11_dodatki_szkielet.md`). Sam ten
   opór jest też uproszczony: proporcjonalny do kwadratu prędkości, ale
   BEZ zależności od wysokości/gęstości atmosfery — gęstość powietrza
   nie zmniejsza się z wysokością w tym modelu.

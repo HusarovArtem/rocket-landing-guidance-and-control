@@ -1,4 +1,5 @@
 import copy
+import time
 
 import casadi as ca
 import numpy as np
@@ -381,12 +382,17 @@ def simulate_mpc(state0, params, weights, target, N, dt,
                            ever U[:, 0] of whichever solve ran that step)
         iter_counts      - IPOPT iteration count per step (0 on failure)
         solve_failed     - bool per step, whether that solve failed
+        solve_times      - wall-clock seconds spent in
+                           solve_open_loop_trajectory() per step
+                           (recorded on both success and failure, since
+                           IPOPT still runs before raising)
     """
     times = [0.0]
     states = [np.array(state0, dtype=float)]
     controls = []
     iter_counts = []
     solve_failed = []
+    solve_times = []
 
     u_prev = None
     X_guess = None
@@ -409,14 +415,17 @@ def simulate_mpc(state0, params, weights, target, N, dt,
             X_guess = None
             U_guess = None
 
+        t_solve_start = time.perf_counter()
         try:
             X_opt, U_opt, iters = solve_open_loop_trajectory(
                 planning_params, weights, target, current_state, current_N, dt,
                 u_prev=u_prev, X_guess=X_guess, U_guess=U_guess,
                 eps_r=eps_r, eps_v=eps_v
             )
+            solve_times.append(time.perf_counter() - t_solve_start)
             failed = False
         except RuntimeError:
+            solve_times.append(time.perf_counter() - t_solve_start)
             logger.warning("MPC solve failed at real step: %d (infeasible) - using fallback control", i)
             failed = True
             iters = 0
@@ -486,4 +495,4 @@ def simulate_mpc(state0, params, weights, target, N, dt,
         if next_state[6] <= real_params.dry_mass:
             break
 
-    return np.array(times), np.array(states), np.array(controls), iter_counts, solve_failed
+    return np.array(times), np.array(states), np.array(controls), iter_counts, solve_failed, solve_times

@@ -252,7 +252,7 @@ def plot_full_mpc_landing():
     N = 30
     dt = 0.1
 
-    times, states, controls, iter_counts, solve_failed, = simulate_mpc(
+    times, states, controls, iter_counts, solve_failed, solve_times = simulate_mpc(
         state0, p, weights, target, N, dt, max_steps=2000, warm_start=True
     )
 
