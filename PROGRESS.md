@@ -1043,7 +1043,10 @@ Szczegóły i pełne liczby: pamięć `project_mpc_robustness_investigation`.
       limit długości. Wszystkie liczbowe wyniki i najważniejsze
       metodologicznie odkrycia (przeuczenie PID, badanie odporności MPC)
       zachowane. Finalny `praca_dyplomowa.docx` po wszystkich zmianach:
-      **98 404 znaków** (wymagany zakres uczelniany: 95 000-100 000).
+      **98 404 znaków** (wymagany zakres uczelniany dla pracy
+      inżynierskiej, procedura str. 15 §2.6: **80 000-110 000**;
+      poprzednio błędnie zapisany tu jako 95 000-100 000, poprawione
+      2026-12-04 po ponownym sprawdzeniu PDF-u źródłowego).
       **Zlecone do
       ręcznego przepisania** (zgodnie z konwencją `CODE_TO_BE_REWRITTEN.py`):
       rozszerzenie pokrycia testami jednostkowymi modułów bez testów
